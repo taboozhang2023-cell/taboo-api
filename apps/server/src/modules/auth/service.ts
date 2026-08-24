@@ -94,7 +94,10 @@ export async function changePassword(userId: number, oldPassword: string, newPas
   await db()('users').where({ id: userId }).update({
     password_hash: hash,
     must_change_password: false,
-    // 使该用户所有已签发令牌立即失效
-    token_valid_after: new Date(),
+    // 使该用户所有已签发令牌立即失效。
+    // JWT 的 iat 只有秒级精度，无法区分同一秒内签发的新旧令牌，
+    // 因此有效期从「下一整秒」起算：当前秒内的一切旧令牌立即作废，
+    // 改密后重新登录（必然在下一秒之后）即可正常使用。
+    token_valid_after: new Date((Math.floor(Date.now() / 1000) + 1) * 1000),
   });
 }

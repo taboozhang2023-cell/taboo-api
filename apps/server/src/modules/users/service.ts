@@ -182,8 +182,8 @@ export async function resetPassword(id: number, newPassword: string, actor?: Act
   await db()('users').where({ id }).update({
     password_hash: await hashPassword(newPassword),
     must_change_password: true,
-    // 被重置方所有已签发令牌立即失效
-    token_valid_after: new Date(),
+    // 被重置方所有已签发令牌立即失效（下一整秒起算，原因见 auth/changePassword）
+    token_valid_after: new Date((Math.floor(Date.now() / 1000) + 1) * 1000),
   });
   if (actor) {
     await writeAudit(actor, 'user-reset-password', 'users', id, { username: user.username });
