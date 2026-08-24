@@ -126,7 +126,9 @@ export default function AppLayout() {
   const setUser = useAuthStore((s) => s.setUser);
   const logout = useAuthStore((s) => s.logout);
   const { theme, set } = useThemeStore();
-  const permissions = user?.permissions ?? [];
+  // 注意：超管的 permissions 是 null（= 全部权限），不能被 ?? 折叠成空数组；
+  // undefined 仅表示 /me 尚未返回，此时按无权限处理，加载完成后自动恢复。
+  const permissions = user ? user.permissions : undefined;
   const visibleNav = navItems.filter((item) => !item.visible || item.visible(permissions));
   const location = useLocation();
   // 深链接防护：当前路径不在可见菜单中（无对应权限）时回到首页；
