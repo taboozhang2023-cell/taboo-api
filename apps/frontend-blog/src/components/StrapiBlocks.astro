@@ -1,0 +1,130 @@
+---
+// src/components/StrapiBlocks.astro
+import { getStrapiMediaUrl } from '../lib/strapi';
+
+interface Props {
+  content: any[];
+}
+
+const { content } = Astro.props;
+
+if (!content || !Array.isArray(content)) {
+  return null;
+}
+---
+
+<div class="strapi-blocks space-y-4">
+  {content.map((block) => {
+    switch (block.type) {
+      // 1. 段落
+      case 'paragraph':
+        return (
+          <p class="text-[var(--text-primary)] leading-relaxed text-base">
+            {block.children?.map((child: any) => {
+              if (child.type === 'text') {
+                let textNode = child.text;
+                if (child.bold) textNode = <strong class="font-bold text-[var(--text-primary)]">{textNode}</strong>;
+                if (child.italic) textNode = <em class="italic">{textNode}</em>;
+                if (child.underline) textNode = <u class="underline decoration-[var(--accent-color)]">{textNode}</u>;
+                if (child.strikethrough) textNode = <s class="line-through opacity-70">{textNode}</s>;
+                if (child.code) textNode = <code class="px-1.5 py-0.5 rounded bg-black/5 dark:bg-white/10 font-mono text-sm text-[var(--accent-color)]">{textNode}</code>;
+                return textNode;
+              }
+              if (child.type === 'link') {
+                return (
+                  <a href={child.url} class="text-[var(--accent-color)] underline underline-offset-4 hover:opacity-80 transition-opacity" target="_blank" rel="noopener noreferrer">
+                    {child.children?.map((c: any) => c.text).join('')}
+                  </a>
+                );
+              }
+              return null;
+            })}
+          </p>
+        );
+
+      // 2. 标题 (h1 - h6) - 明确枚举渲染，避免动态标签 TS 类型推導报错
+      case 'heading': {
+        const level = block.level || 2;
+        const textContent = block.children?.map((c: any) => c.text).join('') || '';
+
+        if (level === 1) {
+          return <h1 class="text-2xl md:text-3xl font-extrabold mt-8 mb-4 border-b border-[var(--border-book)] pb-2 font-mono text-[var(--text-primary)]">{textContent}</h1>;
+        }
+        if (level === 2) {
+          return <h2 class="text-xl md:text-2xl font-bold mt-6 mb-3 font-mono text-[var(--text-primary)]">{textContent}</h2>;
+        }
+        if (level === 3) {
+          return <h3 class="text-lg md:text-xl font-bold mt-5 mb-2 font-mono text-[var(--text-primary)]">{textContent}</h3>;
+        }
+        if (level === 4) {
+          return <h4 class="text-base md:text-lg font-semibold mt-4 mb-2 font-mono text-[var(--text-primary)]">{textContent}</h4>;
+        }
+        if (level === 5) {
+          return <h5 class="text-sm font-semibold mt-3 mb-1 font-mono text-[var(--text-primary)]">{textContent}</h5>;
+        }
+        return <h6 class="text-xs font-semibold mt-2 mb-1 font-mono text-[var(--text-primary)]">{textContent}</h6>;
+      }
+
+      // 3. 列表 (有序 / 无序)
+      case 'list': {
+        const isOrdered = block.format === 'ordered';
+        return isOrdered ? (
+          <ol class="list-decimal list-inside space-y-1 my-3 pl-2 text-[var(--text-primary)]">
+            {block.children?.map((item: any) => (
+              <li class="leading-relaxed">
+                {item.children?.map((c: any) => c.text).join('')}
+              </li>
+            ))}
+          </ol>
+        ) : (
+          <ul class="list-disc list-inside space-y-1 my-3 pl-2 text-[var(--text-primary)]">
+            {block.children?.map((item: any) => (
+              <li class="leading-relaxed">
+                {item.children?.map((c: any) => c.text).join('')}
+              </li>
+            ))}
+          </ul>
+        );
+      }
+
+      // 4. 引用块
+      case 'quote':
+        return (
+          <blockquote class="my-4 border-l-4 border-[var(--accent-color)] bg-black/5 dark:bg-white/5 p-4 rounded-r-lg italic text-[var(--text-muted)]">
+            {block.children?.map((c: any) => c.text).join('')}
+          </blockquote>
+        );
+
+      // 5. 代码块
+      case 'code':
+        return (
+          <pre class="my-4 p-4 rounded-xl bg-[#1e1e1e] text-gray-100 font-mono text-sm overflow-x-auto border border-gray-800 shadow-inner">
+            <code>{block.children?.map((c: any) => c.text).join('')}</code>
+          </pre>
+        );
+
+      // 6. 图片
+      case 'image': {
+        const imgUrl = getStrapiMediaUrl(block.image?.url);
+        if (!imgUrl) return null;
+        return (
+          <figure class="my-6 space-y-2">
+            <img 
+              src={imgUrl} 
+              alt={block.image?.alternativeText || 'Article Image'} 
+              class="w-full h-auto rounded-xl border border-[var(--border-book)] shadow-xs object-cover" 
+            />
+            {block.image?.caption && (
+              <figcaption class="text-center text-xs font-mono text-[var(--text-muted)]">
+                {block.image.caption}
+              </figcaption>
+            )}
+          </figure>
+        );
+      }
+
+      default:
+        return null;
+    }
+  })}
+</div>

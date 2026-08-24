@@ -1,0 +1,74 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  background-color: #f8fafc;
+  color: #0f172a;
+  -webkit-font-smoothing: antialiased;
+}
+
+.dark body {
+  background-color: #020617;
+  color: #f1f5f9;
+}
+
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-thumb {
+  background-color: #cbd5e1;
+  border-radius: 9999px;
+}
+.dark ::-webkit-scrollbar-thumb {
+  background-color: #334155;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+/* TipTap 富文本内容基础样式 */
+.rich-text-content :is(h1, h2, h3) {
+  font-weight: 600;
+  margin: 0.5em 0;
+}
+.rich-text-content h1 {
+  font-size: 1.6em;
+}
+.rich-text-content h2 {
+  font-size: 1.35em;
+}
+.rich-text-content h3 {
+  font-size: 1.15em;
+}
+.rich-text-content p {
+  margin: 0.4em 0;
+}
+.rich-text-content ul {
+  list-style: disc;
+  padding-left: 1.4em;
+}
+.rich-text-content ol {
+  list-style: decimal;
+  padding-left: 1.4em;
+}
+.rich-text-content img {
+  max-width: 100%;
+  border-radius: 8px;
+}
+.rich-text-content a {
+  color: #4f46e5;
+  text-decoration: underline;
+}
+.rich-text-content blockquote {
+  border-left: 3px solid #c7d2fe;
+  padding-left: 0.8em;
+  color: #64748b;
+}

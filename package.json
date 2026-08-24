@@ -1,0 +1,17 @@
+{
+  "name": "taboo-cms",
+  "version": "1.0.0",
+  "private": true,
+  "description": "简化版内容管理器后台（仿 Strapi）",
+  "packageManager": "pnpm@10.33.0",
+  "scripts": {
+    "dev": "pnpm --parallel -r dev",
+    "dev:server": "pnpm --filter @taboo/server dev",
+    "dev:admin": "pnpm --filter @taboo/admin dev",
+    "build": "pnpm -r build",
+    "start": "pnpm --filter @taboo/server start"
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": ["better-sqlite3"]
+  }
+}

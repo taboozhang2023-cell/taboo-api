@@ -1,0 +1,93 @@
+---
+import Layout from '../layouts/Layout.astro';
+import { fetchApi } from '../lib/strapi';
+
+interface Article {
+  id: number;
+  documentId: string;
+  Title: string;
+  Excerpt: string;
+  publishedAt: string;
+  locale: string;
+  Tags?: { id: number; Name: string }[];
+}
+
+interface StrapiResponse {
+  data: Article[];
+}
+
+const response = await fetchApi<StrapiResponse>({
+  endpoint: 'articles',
+  query: {
+    'populate': '*',
+    'sort': 'publishedAt:desc',
+  },
+});
+
+const articles = response?.data || [];
+---
+
+<Layout title="首页 | taboo-blog">
+  <!-- 🔲 首页：2 列数据方块网格 -->
+  <div class="flex-grow">
+    {articles.length === 0 ? (
+      <p class="text-[var(--text-muted)] font-mono py-16 text-center">📖 书页空白，暂无发布文章。</p>
+    ) : (
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        {articles.map((article) => (
+          <article class="p-5 rounded-xl border border-[var(--border-book)] bg-[var(--card-bg)] shadow-xs hover:shadow-md hover:-translate-y-1 transition-all group flex flex-col justify-between h-full">
+            <div>
+              <div class="flex items-center justify-between text-xs font-mono text-[var(--text-muted)] mb-3">
+                <span>📅 {article.publishedAt ? new Date(article.publishedAt).toLocaleDateString() : '未设置'}</span>
+                <span class="uppercase px-2 py-0.5 rounded bg-[var(--accent-color)]/10 text-[var(--accent-color)] font-semibold">
+                  {article.locale || 'zh'}
+                </span>
+              </div>
+
+              <h3 class="text-base md:text-lg font-bold text-[var(--text-primary)] group-hover:text-[var(--accent-color)] transition-colors line-clamp-2">
+                <a href={`/articles/${article.documentId}`} class="hover:underline">
+                  {article.Title}
+                </a>
+              </h3>
+
+              {article.Excerpt && (
+                <p class="mt-2 text-xs text-[var(--text-muted)] line-clamp-3 leading-relaxed">
+                  {article.Excerpt}
+                </p>
+              )}
+            </div>
+
+            {article.tags && article.tags.length > 0 && (
+              <div class="mt-4 flex flex-wrap gap-1.5 pt-2 border-t border-[var(--border-book)]/50">
+                {article.tags.map((tag) => (
+                  <span class="text-[10px] font-mono px-2 py-0.5 rounded-full bg-[var(--bg-desk)] text-[var(--text-muted)]">
+                    #{tag.Name}
+                  </span>
+                ))}
+              </div>
+            )}
+          </article>
+        ))}
+      </div>
+    )}
+  </div>
+
+  <!-- 📖 书页右下角翻页控件 -->
+  <div class="pt-6 mt-8 border-t border-[var(--border-book)] flex items-center justify-end font-mono">
+    <div class="flex items-center space-x-4 text-xs">
+      <span class="text-[var(--text-muted)]">
+        Page <strong class="text-[var(--text-primary)]">1</strong> / 1
+      </span>
+      <button 
+        class="px-3 py-1.5 rounded-md border border-[var(--border-book)] text-[var(--text-muted)] hover:text-[var(--text-primary)] transition-all disabled:opacity-30 disabled:cursor-not-allowed"
+        disabled
+      >
+        ← 上一页
+      </button>
+      <button class="page-corner-btn group">
+        <span class="mr-1">下一页</span>
+        <span class="inline-block transition-transform group-hover:translate-x-1">→</span>
+      </button>
+    </div>
+  </div>
+</Layout>

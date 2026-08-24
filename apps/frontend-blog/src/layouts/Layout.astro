@@ -1,0 +1,51 @@
+---
+import BookSidebar from '../components/BookSidebar.astro';
+import '../styles/global.css';
+
+interface Props {
+  title: string;
+  description?: string;
+}
+
+const { title, description = "taboo-blog - 个人博客" } = Astro.props;
+---
+
+<!doctype html>
+<html lang="zh-CN" class="scroll-smooth" data-theme="light">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="description" content={description} />
+    <meta name="viewport" content="width=device-width" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <title>{title}</title>
+    <script is:inline>
+      // 默认设置为 light (☀️ 极简黑白)
+      const savedTheme = localStorage.getItem('theme') || 'light';
+      document.documentElement.setAttribute('data-theme', savedTheme);
+      if (savedTheme === 'dark') {
+        document.documentElement.classList.add('dark');
+      }
+    </script>
+  </head>
+  <body class="bg-[var(--bg-desk)] text-[var(--text-primary)] antialiased min-h-screen py-6 md:py-10 flex items-start justify-center transition-colors duration-300">
+    
+    <!-- 📖 翻开的书本 (占据页面 90% 宽度) -->
+    <div class="w-[90%] max-w-[1400px] min-h-[85vh] bg-[var(--bg-book)] rounded-2xl border border-[var(--border-book)] book-shadow flex flex-col md:flex-row overflow-hidden relative">
+      
+      <!-- 👈 左页面（占据 25% 宽度） -->
+      <div class="w-full md:w-[20%] border-b md:border-b-0 md:border-r border-[var(--border-book)] relative">
+        <BookSidebar />
+      </div>
+
+      <!-- 📖 中间书脊缝线 -->
+      <div class="hidden md:block w-2.5 book-spine border-r border-[var(--border-book)]/30"></div>
+
+      <!-- 👉 右页面（占据 75% 宽度） -->
+      <main class="w-full md:w-[80%] p-6 md:p-10 flex flex-col justify-between relative">
+        <slot />
+      </main>
+
+    </div>
+
+  </body>
+</html>

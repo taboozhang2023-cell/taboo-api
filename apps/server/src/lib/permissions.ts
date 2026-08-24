@@ -1,0 +1,37 @@
+export type PermissionAction = 'create' | 'read' | 'update' | 'delete';
+
+export interface Permission {
+  action: PermissionAction;
+  subject: string;
+}
+
+/**
+ * permissions 为 null 表示「全部权限」（超级管理员）；为数组时按 action+subject 匹配。
+ * subject 通配规则：
+ * - `*`：全部
+ * - `blog:*`：空间前缀通配（匹配以 `blog:` 开头的 subject，如 `blog:api::article.article`）
+ * - 其它：精确匹配
+ */
+export function hasPermission(
+  permissions: Permission[] | null | undefined,
+  action: PermissionAction,
+  subject: string,
+): boolean {
+  if (permissions === null) return true;
+  if (!Array.isArray(permissions)) return false;
+  return permissions.some((p) => {
+    if (p.action !== action) return false;
+    if (p.subject === '*' || p.subject === subject) return true;
+    if (p.subject.endsWith(':*') && subject.startsWith(p.subject.slice(0, -1))) return true;
+    return false;
+  });
+}
+
+/** 系统级 subject（不含空间） */
+export const SYSTEM_SUBJECTS = [
+  { key: 'settings', label: '设置' },
+  { key: 'users', label: '用户' },
+  { key: 'roles', label: '角色' },
+  { key: 'api-tokens', label: 'API 令牌' },
+  { key: 'content-types', label: '内容构建器' },
+];

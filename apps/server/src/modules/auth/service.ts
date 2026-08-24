@@ -1,0 +1,89 @@
+import { db } from '../../db/knex';
+import { signAccessToken, signRefreshToken, verifyToken } from '../../lib/jwt';
+import { hashPassword, verifyPassword } from '../../lib/password';
+import { badRequest, notFound, unauthorized } from '../../lib/errors';
+
+function serializeUser(user: Record<string, unknown>, role: Record<string, unknown> | undefined) {
+  return {
+    id: user.id,
+    username: user.username,
+    email: user.email,
+    phone: user.phone,
+    avatarMediaId: user.avatar_media_id,
+    isActive: !!user.is_active,
+    mustChangePassword: !!user.must_change_password,
+    role: role
+      ? { id: role.id, name: role.name, code: role.code }
+      : null,
+  };
+}
+
+export async function login(identifier: string, password: string, rememberMe: boolean) {
+  const k = db();
+  const user = await k('users')
+    .where({ username: identifier })
+    .orWhere({ email: identifier })
+    .orWhere({ phone: identifier })
+    .first();
+  if (!user) throw unauthorized('账号或密码错误');
+  const ok = await verifyPassword(password, user.password_hash);
+  if (!ok) throw unauthorized('账号或密码错误');
+  if (!user.is_active) throw unauthorized('账号已停用，请联系管理员');
+
+  const role = user.role_id ? await k('roles').where({ id: user.role_id }).first() : undefined;
+  const token = signAccessToken({
+    sub: user.id,
+    username: user.username,
+    roleId: user.role_id,
+    roleCode: role?.code || '',
+  });
+  const refreshToken = signRefreshToken(user.id);
+
+  return {
+    token,
+    refreshToken: rememberMe ? refreshToken : undefined,
+    user: serializeUser(user, role),
+  };
+}
+
+export async function refresh(refreshToken: string) {
+  let payload: { sub?: number; type?: string };
+  try {
+    payload = verifyToken(refreshToken) as { sub?: number; type?: string };
+  } catch {
+    throw unauthorized('登录状态已失效，请重新登录');
+  }
+  if (payload.type !== 'refresh' || !payload.sub) throw unauthorized('登录状态已失效，请重新登录');
+
+  const user = await db()('users').where({ id: payload.sub }).first();
+  if (!user || !user.is_active) throw unauthorized('账号不存在或已停用');
+  const role = user.role_id ? await db()('roles').where({ id: user.role_id }).first() : undefined;
+  const token = signAccessToken({
+    sub: user.id,
+    username: user.username,
+    roleId: user.role_id,
+    roleCode: role?.code || '',
+  });
+  return { token, user: serializeUser(user, role) };
+}
+
+export async function getMe(userId: number) {
+  const user = await db()('users').where({ id: userId }).first();
+  if (!user) throw notFound('用户不存在');
+  const role = user.role_id ? await db()('roles').where({ id: user.role_id }).first() : undefined;
+  return serializeUser(user, role);
+}
+
+export async function changePassword(userId: number, oldPassword: string, newPassword: string) {
+  const user = await db()('users').where({ id: userId }).first();
+  if (!user) throw notFound('用户不存在');
+  const ok = await verifyPassword(oldPassword, user.password_hash);
+  if (!ok) throw badRequest('原密码不正确');
+  if (!newPassword || String(newPassword).length < 6) throw badRequest('新密码长度至少 6 位');
+  if (newPassword === oldPassword) throw badRequest('新密码不能与原密码相同');
+  const hash = await hashPassword(newPassword);
+  await db()('users').where({ id: userId }).update({
+    password_hash: hash,
+    must_change_password: false,
+  });
+}

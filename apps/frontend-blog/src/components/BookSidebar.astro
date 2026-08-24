@@ -1,0 +1,153 @@
+---
+import { getSidebarMenus, getGlobalSetting, getStrapiMediaUrl } from '../lib/strapi';
+
+interface Props {
+  globalSettings?: {
+    siteName?: string;
+    avatarUrl?: string;
+    bio?: string;
+  };
+}
+
+// 1. 获取动态请求或传入的默认 Props
+const { globalSettings: propSettings } = Astro.props;
+
+// 2. 从 Strapi 获取后台最新的全局设置
+let strapiGlobalData = null;
+try {
+  strapiGlobalData = await getGlobalSetting();
+} catch (e) {
+  console.error('获取 Strapi 全局设置失败，将使用默认兜底数据:', e);
+}
+
+// 3. 提取 Strapi 头像 URL
+const strapiAvatar = strapiGlobalData?.AuthorAvatar?.formats?.thumbnail?.url 
+  || strapiGlobalData?.AuthorAvatar?.url;
+const strapiAvatarFullUrl = getStrapiMediaUrl(strapiAvatar);
+
+// 4. 合并数据优先级：传入 Props > Strapi 后台配置 > 兜底默认值
+const siteName = propSettings?.siteName 
+  || strapiGlobalData?.SiteName 
+  || "my-blog";
+
+const avatarUrl = propSettings?.avatarUrl 
+  || strapiAvatarFullUrl 
+  || "https://api.dicebear.com/7.x/bottts/svg?seed=bee";
+
+const bio = propSettings?.bio 
+  || strapiGlobalData?.SiteDescription 
+  || "全栈开发 / 记录技术与生活";
+
+const authorName = strapiGlobalData?.AuthorName || "Taboo";
+
+// 5. 获取侧边栏菜单数据
+const sidebarMenus = await getSidebarMenus();
+---
+
+<aside class="flex flex-col justify-between h-full p-5 md:p-6 bg-transparent select-none">
+  <!-- 上半部分：Profile + 搜索 + 导航 -->
+  <div class="flex flex-col space-y-6">
+    <!-- 1. Profile 个人信息区域 -->
+    <div class="flex flex-col items-center text-center pb-5 border-b border-[var(--border-book)]/60">
+      <div class="relative group cursor-pointer mb-3">
+        <div class="absolute -inset-0.5 bg-gradient-to-r from-[var(--accent-color)] to-emerald-400 rounded-full blur opacity-30 group-hover:opacity-75 transition duration-300"></div>
+        <img 
+          src={avatarUrl} 
+          alt="Avatar" 
+          class="relative w-20 h-20 rounded-full object-cover ring-2 ring-[var(--accent-color)]/20 p-1 bg-white dark:bg-slate-900 shadow-md transition-transform duration-300 group-hover:scale-105"
+        />
+      </div>
+      
+      <h1 class="text-lg font-bold tracking-wide text-[var(--text-primary)] font-mono">
+        {siteName}
+      </h1>
+      <p class="text-xs text-[var(--text-muted)] mt-1.5 leading-relaxed max-w-[200px]">
+        {bio}
+      </p>
+    </div>
+
+    <!-- 2. 全局搜索框入口 -->
+    <div class="relative group">
+      <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-[var(--text-muted)] group-focus-within:text-[var(--accent-color)] transition-colors">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
+        </svg>
+      </div>
+      <input 
+        id="sidebar-search-input"
+        type="text" 
+        placeholder="搜索文章 (Enter)..." 
+        class="w-full pl-9 pr-3 py-2 text-xs rounded-xl border border-[var(--border-book)] bg-slate-50/50 dark:bg-slate-800/40 text-[var(--text-primary)] placeholder-[var(--text-muted)] focus:outline-none focus:ring-2 focus:ring-[var(--accent-color)]/30 focus:border-[var(--accent-color)] transition-all shadow-sm"
+      />
+    </div>
+
+    <!-- 3. 导航菜单列表 -->
+    <nav class="space-y-1.5">
+      {sidebarMenus.map((item) => (
+        <a 
+          href={item.href}
+          class="flex items-center space-x-3 px-3.5 py-2.5 rounded-xl text-xs md:text-sm font-medium text-[var(--text-primary)] hover:bg-[var(--accent-color)]/10 hover:text-[var(--accent-color)] transition-all duration-200 group hover:translate-x-1"
+        >
+          <span class="text-base transition-transform duration-200 group-hover:scale-110">{item.icon}</span>
+          <span class="tracking-wide">{item.name}</span>
+        </a>
+      ))}
+    </nav>
+  </div>
+
+  <!-- 下半部分：主题切换与语言设置 -->
+  <div class="pt-5 border-t border-[var(--border-book)]/60 flex flex-col space-y-3.5">
+    <!-- 主题切换栏 -->
+    <div class="flex items-center justify-between bg-slate-100/70 dark:bg-slate-800/50 p-1.5 rounded-xl border border-[var(--border-book)]/40 backdrop-blur-sm">
+      <button data-theme-btn="light" title="极简日间" class="p-1.5 rounded-lg hover:bg-white dark:hover:bg-slate-700 hover:shadow-sm transition-all duration-200 text-xs hover:scale-110 active:scale-95">☀️</button>
+      <button data-theme-btn="spring" title="春季" class="p-1.5 rounded-lg hover:bg-white dark:hover:bg-slate-700 hover:shadow-sm transition-all duration-200 text-xs hover:scale-110 active:scale-95">🌸</button>
+      <button data-theme-btn="summer" title="夏季" class="p-1.5 rounded-lg hover:bg-white dark:hover:bg-slate-700 hover:shadow-sm transition-all duration-200 text-xs hover:scale-110 active:scale-95">🌿</button>
+      <button data-theme-btn="autumn" title="秋季" class="p-1.5 rounded-lg hover:bg-white dark:hover:bg-slate-700 hover:shadow-sm transition-all duration-200 text-xs hover:scale-110 active:scale-95">🍁</button>
+      <button data-theme-btn="winter" title="冬季" class="p-1.5 rounded-lg hover:bg-white dark:hover:bg-slate-700 hover:shadow-sm transition-all duration-200 text-xs hover:scale-110 active:scale-95">❄️</button>
+      <button data-theme-btn="dark" title="暗黑模式" class="p-1.5 rounded-lg hover:bg-white dark:hover:bg-slate-700 hover:shadow-sm transition-all duration-200 text-xs hover:scale-110 active:scale-95">🌙</button>
+    </div>
+
+    <!-- 语言切换 -->
+    <div class="flex items-center justify-center space-x-4 text-[11px] text-[var(--text-muted)] font-mono">
+      <button class="hover:text-[var(--accent-color)] transition-colors px-1.5 py-0.5 rounded">
+        EN
+      </button>
+      <span class="opacity-30">|</span>
+      <button class="hover:text-[var(--accent-color)] transition-colors px-1.5 py-0.5 rounded font-medium">
+        中文
+      </button>
+    </div>
+  </div>
+</aside>
+
+<script is:inline>
+  // 侧边栏搜索框按回车跳转至搜索页
+  const sidebarSearchInput = document.getElementById('sidebar-search-input');
+  sidebarSearchInput?.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      const val = e.target.value.trim();
+      if (val) {
+        window.location.href = `/search?q=${encodeURIComponent(val)}`;
+      }
+    }
+  });
+
+  // 主题切换交互
+  const themeBtns = document.querySelectorAll('[data-theme-btn]');
+  function setTheme(val) {
+    document.documentElement.setAttribute('data-theme', val);
+    if (val === 'dark') {
+      document.documentElement.classList.add('dark');
+    } else {
+      document.documentElement.classList.remove('dark');
+    }
+    localStorage.setItem('theme', val);
+  }
+
+  themeBtns.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const themeVal = btn.getAttribute('data-theme-btn');
+      if (themeVal) setTheme(themeVal);
+    });
+  });
+</script>

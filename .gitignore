@@ -1,0 +1,22 @@
+# 依赖与构建产物
+node_modules/
+dist/
+.pnpm-store/
+
+# 环境变量与日志
+.env
+.env.*
+*.log
+
+# 系统文件
+.DS_Store
+Thumbs.db
+
+# 本地数据库与上传
+apps/server/data/
+apps/server/uploads/*
+!apps/server/uploads/.gitkeep
+
+# 前端博客（Astro / Wrangler 本地缓存）
+apps/frontend-blog/.astro/
+apps/frontend-blog/.wrangler/

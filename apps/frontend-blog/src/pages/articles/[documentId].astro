@@ -1,0 +1,140 @@
+---
+export const prerender = false;
+
+import Layout from '../../layouts/Layout.astro';
+import StrapiBlocks from '../../components/StrapiBlocks.astro'; // 🚀 引入 Blocks 渲染组件
+import { fetchApi } from '../../lib/strapi';
+
+const { documentId } = Astro.params;
+
+const response = await fetchApi<{ data: any }>({
+  endpoint: `articles/${documentId}`,
+  query: {
+    'populate': '*',
+  },
+});
+
+const article = response?.data;
+
+if (!article) {
+  return Astro.redirect('/404');
+}
+
+const publishDate = article.publishedAt
+  ? new Date(article.publishedAt).toLocaleDateString('zh-CN', {
+      year: 'numeric',
+      month: 'long',
+      day: 'numeric',
+    })
+  : '';
+---
+
+<Layout title={`${article.Title} | taboo-blog`}>
+  <div class="relative max-w-4xl mx-auto px-4 py-6">
+    
+    <!-- 1. 桌面端跟随返回按钮 -->
+    <aside class="hidden lg:block absolute -left-16 top-6 h-full">
+      <div class="sticky top-24">
+        <button
+          onclick="history.length > 1 ? history.back() : window.location.href='/articles'"
+          class="flex items-center justify-center w-10 h-10 rounded-full bg-[var(--card-bg)] border border-[var(--border-book)] text-[var(--text-muted)] hover:text-[var(--accent-color)] hover:border-[var(--accent-color)] shadow-sm hover:shadow-md transition-all group cursor-pointer"
+          title="返回上一页"
+        >
+          <svg class="w-5 h-5 transform group-hover:-translate-x-0.5 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18" />
+          </svg>
+        </button>
+      </div>
+    </aside>
+
+    <!-- 2. 移动端返回栏 -->
+    <div class="lg:hidden mb-6 flex items-center justify-between pb-3 border-b border-[var(--border-book)]/40">
+      <button
+        onclick="history.length > 1 ? history.back() : window.location.href='/articles'"
+        class="inline-flex items-center gap-1.5 text-xs font-mono text-[var(--text-muted)] hover:text-[var(--accent-color)] transition-colors cursor-pointer"
+      >
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18" />
+        </svg>
+        <span>返回列表</span>
+      </button>
+
+      {article.category && (
+        <span class="text-xs font-mono px-2 py-0.5 rounded bg-[var(--accent-color)]/10 text-[var(--accent-color)]">
+          {article.category.Name}
+        </span>
+      )}
+    </div>
+
+    <!-- 3. 文章区域 -->
+    <main class="space-y-8">
+      <header class="space-y-4 border-b border-[var(--border-book)] pb-6">
+        <div class="flex items-center gap-3 text-xs font-mono text-[var(--text-muted)]">
+          {publishDate && <span>📅 {publishDate}</span>}
+          {article.category && (
+            <span class="hidden lg:inline-block px-2 py-0.5 rounded bg-[var(--accent-color)]/10 text-[var(--accent-color)] font-semibold">
+              {article.category.Name}
+            </span>
+          )}
+        </div>
+
+        <h1 class="text-2xl md:text-3xl font-bold text-[var(--text-primary)] leading-tight tracking-wide">
+          {article.Title}
+        </h1>
+
+        {article.tags && article.tags.length > 0 && (
+          <div class="flex flex-wrap gap-2 pt-2">
+            {article.tags.map((tag: any) => (
+              <a 
+                href={`/articles?tag=${tag.documentId}`}
+                class="text-xs font-mono px-2.5 py-1 rounded-full bg-black/5 dark:bg-white/5 text-[var(--text-muted)] hover:text-[var(--accent-color)] transition-colors"
+              >
+                #{tag.Name}
+              </a>
+            ))}
+          </div>
+        )}
+      </header>
+
+      <!-- 文章正文区域 -->
+      <article class="prose dark:prose-invert max-w-none">
+        {article.Excerpt && (
+          <blockquote class="text-[var(--text-muted)] italic border-l-4 border-[var(--accent-color)] pl-4 my-4 font-mono text-sm">
+            {article.Excerpt}
+          </blockquote>
+        )}
+
+        <!-- 🚀 这里直接调用组件，传入 Content (JSON 数组) -->
+        <StrapiBlocks content={article.Content} />
+      </article>
+
+      <!-- 4. 评论区 -->
+      <section class="mt-12 pt-8 border-t border-[var(--border-book)] space-y-6">
+        <h2 class="text-lg font-bold font-mono text-[var(--text-primary)] flex items-center gap-2">
+          <span>💬</span> 讨论与评论
+        </h2>
+
+        <div class="giscus-container rounded-xl border border-[var(--border-book)] p-4 bg-[var(--card-bg)]">
+          <script
+            src="https://giscus.app/client.js"
+            data-repo="[你的GitHub用户名]/[你的仓库名]"
+            data-repo-id="[你的Repo ID]"
+            data-category="Announcements"
+            data-category-id="[你的Category ID]"
+            data-mapping="pathname"
+            data-strict="0"
+            data-reactions-enabled="1"
+            data-emit-metadata="0"
+            data-input-position="top"
+            data-theme="preferred_color_scheme"
+            data-lang="zh-CN"
+            data-loading="lazy"
+            crossorigin="anonymous"
+            async
+          ></script>
+        </div>
+      </section>
+
+    </main>
+  </div>
+</Layout>

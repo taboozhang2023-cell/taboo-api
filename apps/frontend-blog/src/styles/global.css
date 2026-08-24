@@ -1,0 +1,171 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@layer base {
+  /* 默认 & 极简日间模式 (Light / ☀️) */
+  :root, [data-theme="light"] {
+    --bg-desk: #f1f5f9;           /* 极简灰白桌面 */
+    --bg-book: #ffffff;           /* 纯白书页 */
+    --bg-book-shadow: rgba(0, 0, 0, 0.06);
+    --border-book: #e2e8f0;       /* 极简边框 */
+    --text-primary: #0f172a;      /* 深色主文字 */
+    --text-muted: #64748b;        /* 次要文字 */
+    --accent-color: #2563eb;      /* 经典蓝色 */
+    --card-bg: #f8fafc;           /* 卡片背景 */
+  }
+
+  /* 🌸 春季 (Spring) - 米色纸张 */
+  [data-theme="spring"] {
+    --bg-desk: #eef2f5;
+    --bg-book: #fdfbf7;
+    --bg-book-shadow: rgba(0, 0, 0, 0.08);
+    --border-book: #e8e2d5;
+    --text-primary: #2d3748;
+    --text-muted: #718096;
+    --accent-color: #38a169;
+    --card-bg: #ffffff;
+  }
+
+  /* 🌿 夏季 (Summer) - 清爽天蓝 */
+  [data-theme="summer"] {
+    --bg-desk: #e0f2fe;
+    --bg-book: #f8fafc;
+    --border-book: #cbd5e1;
+    --text-primary: #0f172a;
+    --text-muted: #64748b;
+    --accent-color: #0284c7;
+    --card-bg: #ffffff;
+  }
+
+  /* 🍁 秋季 (Autumn) - 暖橙落叶 */
+  [data-theme="autumn"] {
+    --bg-desk: #fef3c7;
+    --bg-book: #fffbeb;
+    --border-book: #fde68a;
+    --text-primary: #451a03;
+    --text-muted: #92400e;
+    --accent-color: #d97706;
+    --card-bg: #ffffff;
+  }
+
+  /* ❄️ 冬季 (Winter) - 冰雪冷灰 */
+  [data-theme="winter"] {
+    --bg-desk: #e2e8f0;
+    --bg-book: #f8fafc;
+    --border-book: #cbd5e1;
+    --text-primary: #1e293b;
+    --text-muted: #64748b;
+    --accent-color: #475569;
+    --card-bg: #ffffff;
+  }
+
+  /* 🌙 暗黑模式 (Dark / Night) */
+  .dark, [data-theme="dark"] {
+    --bg-desk: #090d16;
+    --bg-book: #131b2e;
+    --bg-book-shadow: rgba(0, 0, 0, 0.5);
+    --border-book: #1e293b;
+    --text-primary: #e2e8f0;
+    --text-muted: #94a3b8;
+    --accent-color: #60a5fa;
+    --card-bg: #1e293b;
+  }
+}
+
+html {
+  height: 100%;
+  overflow-y: scroll;
+  scrollbar-gutter: stable both-edges;
+}
+
+body {
+  min-height: 100%;
+  min-height: 100vh;
+  height: 100%;
+  overflow-y: scroll;
+  overflow-x: hidden;
+}
+
+/* 📖 折角/翘起样式 (Page Curl) */
+.page-curl {
+  position: relative;
+  background: linear-gradient(135deg, transparent 50%, var(--border-book) 50%, var(--card-bg) 60%);
+  box-shadow: -3px -3px 5px rgba(0, 0, 0, 0.05);
+}
+
+.book-shadow {
+  box-shadow: 
+    0 20px 30px -10px var(--bg-book-shadow),
+    0 0 15px rgba(0, 0, 0, 0.04);
+}
+
+.book-spine {
+  background: linear-gradient(
+    to right, 
+    rgba(0,0,0,0.06) 0%, 
+    rgba(0,0,0,0.01) 50%, 
+    rgba(0,0,0,0.06) 100%
+  );
+}
+/* 📖 逼真书页右下角翘角折叠效果 (Page Turn Corner) */
+.page-corner-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center; /* 👈 已修正为标准 CSS 属性 */
+  padding: 0.5rem 1.75rem 0.5rem 1rem;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.75rem;
+  color: var(--text-primary);
+  background-color: var(--card-bg);
+  border: 1px solid var(--border-book);
+  border-radius: 0.375rem 0 0 0.375rem; /* 左侧圆角，右下角裁切 */
+  /* 使用 clip-path 裁掉右下角 16px */
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - 16px), calc(100% - 16px) 100%, 0 100%);
+  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  cursor: pointer;
+}
+
+/* 翘起的页角（折过来的背面） */
+.page-corner-btn::before {
+  content: "";
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 16px;
+  height: 16px;
+  background: linear-gradient(135deg, var(--bg-book) 45%, var(--border-book) 50%, var(--bg-desk) 80%);
+  box-shadow: -2px -2px 4px rgba(0, 0, 0, 0.15);
+  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+/* 折痕投影 */
+.page-corner-btn::after {
+  content: "";
+  position: absolute;
+  right: 16px;
+  bottom: 0;
+  width: 8px;
+  height: 16px;
+  background: linear-gradient(to right, transparent, rgba(0, 0, 0, 0.08));
+  pointer-events: none;
+  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+/* 🖱️ 鼠标悬停：翘角加大 (从 16px 展开到 22px) */
+.page-corner-btn:hover {
+  background-color: var(--accent-color);
+  color: #ffffff;
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - 22px), calc(100% - 22px) 100%, 0 100%);
+}
+
+.page-corner-btn:hover::before {
+  width: 22px;
+  height: 22px;
+  background: linear-gradient(135deg, rgba(255,255,255,0.9) 45%, var(--border-book) 50%, rgba(0,0,0,0.15) 80%);
+  box-shadow: -3px -3px 6px rgba(0, 0, 0, 0.25);
+}
+
+.page-corner-btn:hover::after {
+  right: 22px;
+  height: 22px;
+}

@@ -1,0 +1,36 @@
+services:
+  taboo-cms:
+    build: .
+    ports:
+      - "1337:1337"
+    environment:
+      DATABASE_CLIENT: sqlite
+      DATABASE_FILENAME: /app/data/taboo.sqlite
+      JWT_SECRET: change-me-in-production
+      ADMIN_USERNAME: admin
+      ADMIN_PASSWORD: Admin@123456
+    volumes:
+      - taboo-data:/app/data
+      - taboo-uploads:/app/apps/server/uploads
+
+  # 可选：使用 MySQL
+  # mysql:
+  #   image: mysql:8
+  #   environment:
+  #     MYSQL_ROOT_PASSWORD: root
+  #     MYSQL_DATABASE: taboo
+  #   ports:
+  #     - "3306:3306"
+
+  # 可选：使用 PostgreSQL
+  # postgres:
+  #   image: postgres:16
+  #   environment:
+  #     POSTGRES_PASSWORD: postgres
+  #     POSTGRES_DB: taboo
+  #   ports:
+  #     - "5432:5432"
+
+volumes:
+  taboo-data:
+  taboo-uploads:

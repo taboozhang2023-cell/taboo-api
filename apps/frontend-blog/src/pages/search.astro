@@ -1,0 +1,179 @@
+---
+export const prerender = false;
+
+import Layout from '../layouts/Layout.astro';
+import { fetchApi } from '../lib/strapi';
+
+const currentUrl = new URL(Astro.request.url);
+const queryParam = currentUrl.searchParams.get('q')?.trim() || '';
+
+let articles: any[] = [];
+let totalCount = 0;
+
+if (queryParam) {
+  // 构建 Strapi v5 模糊搜索条件 (匹配 Title 或 Excerpt 或 Content)
+  const queryParams: Record<string, any> = {
+    'populate': '*',
+    'sort': 'publishedAt:desc',
+    'filters[$or][0][Title][$containsi]': queryParam,
+    'filters[$or][1][Excerpt][$containsi]': queryParam,
+  };
+
+  const res = await fetchApi<{ data: any[] }>({
+    endpoint: 'articles',
+    query: queryParams,
+  });
+
+  articles = res?.data || [];
+  totalCount = articles.length;
+}
+
+// 推荐的热门搜索词/常用标签 (可自定义)
+const hotTags = ['Vue 3', 'Astro', 'Tailwind', 'Strapi', 'Git', 'Node.js'];
+---
+
+<Layout title={queryParam ? `搜索: ${queryParam} | taboo-blog` : '全站搜索 | taboo-blog'}>
+  <div class="space-y-6 flex-grow max-w-4xl mx-auto w-full">
+    
+    <!-- 🔍 1. 顶部大搜索框区域 (Hero Search) -->
+    <div class="relative pt-2 pb-4 border-b border-[var(--border-book)]/50">
+      <form action="/search" method="GET" class="relative group">
+        <div class="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-[var(--text-muted)] group-focus-within:text-[var(--accent-color)] transition-colors">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
+          </svg>
+        </div>
+
+        <input
+          type="text"
+          name="q"
+          value={queryParam}
+          placeholder="输入关键词搜索文章标题、摘要..."
+          autocomplete="off"
+          class="w-full pl-11 pr-20 py-3 text-sm rounded-xl border border-[var(--border-book)] bg-[var(--card-bg)] text-[var(--text-primary)] placeholder-[var(--text-muted)]/60 focus:outline-none focus:border-[var(--accent-color)] focus:ring-2 focus:ring-[var(--accent-color)]/20 transition-all duration-200 shadow-2xs group-hover:border-[var(--accent-color)]/50"
+        />
+
+        <div class="absolute inset-y-0 right-0 pr-2 flex items-center space-x-1.5">
+          {queryParam && (
+            <a
+              href="/search"
+              class="p-1 rounded-full hover:bg-black/5 dark:hover:bg-white/10 text-[var(--text-muted)] hover:text-[var(--text-primary)] transition-colors text-xs"
+              title="清空搜索"
+            >
+              ✕
+            </a>
+          )}
+          <button
+            type="submit"
+            class="px-3 py-1.5 text-xs font-mono font-bold rounded-lg bg-[var(--accent-color)] text-white hover:opacity-90 transition-opacity shadow-2xs"
+          >
+            搜索
+          </button>
+        </div>
+      </form>
+
+      <!-- 快捷热门标签推荐 (未搜或无结果时均展示) -->
+      <div class="mt-3 flex items-center flex-wrap gap-1.5 text-xs">
+        <span class="text-[11px] font-mono text-[var(--text-muted)] mr-1">💡 热门探索:</span>
+        {hotTags.map((tag) => (
+          <a
+            href={`/search?q=${encodeURIComponent(tag)}`}
+            class="text-[11px] font-mono px-2 py-0.5 rounded-md bg-black/5 dark:bg-white/5 border border-[var(--border-book)]/60 text-[var(--text-muted)] hover:border-[var(--accent-color)] hover:text-[var(--accent-color)] transition-all"
+          >
+            #{tag}
+          </a>
+        ))}
+      </div>
+    </div>
+
+    <!-- 📚 2. 搜索结果列表区域 -->
+    <div class="space-y-3">
+      
+      <!-- 未输入关键词状态 -->
+      {!queryParam && (
+        <div class="py-16 text-center space-y-3">
+          <div class="text-4xl opacity-80">🔎</div>
+          <p class="text-sm font-mono text-[var(--text-muted)]">输入您感兴趣的关键词开始探索博客内容吧</p>
+        </div>
+      )}
+
+      <!-- 搜索结果状态栏 -->
+      {queryParam && (
+        <div class="flex items-center justify-between pb-2 border-b border-[var(--border-book)]/30 text-xs font-mono">
+          <span class="text-[var(--text-muted)]">
+            关于 <strong class="text-[var(--accent-color)]">"{queryParam}"</strong> 的搜索结果
+          </span>
+          <span class="px-2 py-0.5 rounded-full bg-[var(--accent-color)]/10 text-[var(--accent-color)] font-bold">
+            {totalCount} {totalCount === 1 ? 'result' : 'results'}
+          </span>
+        </div>
+      )}
+
+      <!-- 查无结果状态 -->
+      {queryParam && articles.length === 0 && (
+        <div class="py-16 text-center space-y-3 rounded-xl border border-dashed border-[var(--border-book)] bg-[var(--card-bg)]/40 p-8">
+          <div class="text-4xl">🍃</div>
+          <h3 class="text-sm font-bold text-[var(--text-primary)]">未找到匹配文章</h3>
+          <p class="text-xs text-[var(--text-muted)] font-mono max-w-sm mx-auto">
+            未找到包含 "{queryParam}" 的相关内容，请尝试换一个更简短或更通用的关键词。
+          </p>
+          <a
+            href="/search"
+            class="inline-block mt-2 text-xs font-mono text-[var(--accent-color)] hover:underline font-semibold"
+          >
+            ← 清空搜索重试
+          </a>
+        </div>
+      )}
+
+      <!-- 结果卡片列表 (高密度精简展示) -->
+      {queryParam && articles.length > 0 && (
+        <div class="space-y-2.5">
+          {articles.map((article) => (
+            <article class="p-3.5 rounded-lg border border-[var(--border-book)] bg-[var(--card-bg)] shadow-2xs hover:shadow-xs hover:border-[var(--accent-color)]/60 transition-all group">
+              
+              <!-- Meta 信息：日期与分类 -->
+              <div class="flex items-center justify-between text-[11px] font-mono text-[var(--text-muted)] mb-1">
+                <span>📅 {article.publishedAt ? new Date(article.publishedAt).toLocaleDateString() : '未设置'}</span>
+                {article.category && (
+                  <span class="px-1.5 py-0.2 rounded bg-[var(--accent-color)]/10 text-[var(--accent-color)] font-semibold text-[10px]">
+                    {article.category.Name}
+                  </span>
+                )}
+              </div>
+
+              <!-- 文章标题 -->
+              <h3 class="text-base font-bold text-[var(--text-primary)] group-hover:text-[var(--accent-color)] transition-colors leading-snug">
+                <a href={`/articles/${article.documentId}`} class="hover:underline">
+                  {article.Title}
+                </a>
+              </h3>
+
+              <!-- 文章摘要 (单行限制) -->
+              {article.Excerpt && (
+                <p class="mt-1 text-xs text-[var(--text-muted)] line-clamp-1 leading-normal">
+                  {article.Excerpt}
+                </p>
+              )}
+
+              <!-- 关联标签 -->
+              {article.tags && article.tags.length > 0 && (
+                <div class="mt-2 flex flex-wrap gap-1 pt-1.5 border-t border-[var(--border-book)]/20">
+                  {article.tags.map((tag: any) => (
+                    <a 
+                      href={`/articles?tag=${tag.documentId}`}
+                      class="text-[10px] font-mono px-1.5 py-0.2 rounded bg-[var(--bg-desk)] text-[var(--text-muted)] hover:text-[var(--accent-color)] transition-colors"
+                    >
+                      #{tag.Name}
+                    </a>
+                  ))}
+                </div>
+              )}
+            </article>
+          ))}
+        </div>
+      )}
+
+    </div>
+  </div>
+</Layout>
