@@ -7,6 +7,8 @@ export function hasAnySpacePermission(
   permissions: Permission[] | null | undefined,
   action: PermissionAction,
 ): boolean {
+  // 超管 permissions 为 null = 全部权限，与 hasPermission 的语义保持一致
+  if (permissions === null) return true;
   if (!Array.isArray(permissions)) return false;
   return permissions.some((p) => p.action === action && p.subject.includes(':'));
 }
@@ -17,6 +19,7 @@ export function hasAnySystemPermission(
   subjects: string[],
   action: PermissionAction = 'read',
 ): boolean {
+  if (permissions === null) return true;
   if (!Array.isArray(permissions)) return false;
   return permissions.some((p) => p.action === action && !p.subject.includes(':') && subjects.includes(p.subject));
 }
