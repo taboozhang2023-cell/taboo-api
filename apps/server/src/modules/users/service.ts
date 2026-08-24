@@ -1,7 +1,39 @@
 import { db } from '../../db/knex';
 import { insertAndGetId } from '../../lib/db';
 import { hashPassword } from '../../lib/password';
-import { badRequest, conflict, notFound } from '../../lib/errors';
+import { badRequest, conflict, forbidden, notFound } from '../../lib/errors';
+
+/** 操作者上下文：用于角色层级保护 */
+export interface Actor {
+  userId: number;
+  roleCode: string;
+}
+
+async function findRole(roleId: number | null | undefined) {
+  if (roleId == null) return null;
+  return db()('roles').where({ id: roleId }).first();
+}
+
+function isSuperRole(role: { code?: string } | null): boolean {
+  return role?.code === 'super-admin';
+}
+
+/** 仅超级管理员可创建/管理超级管理员账号 */
+function assertCanManageSuper(actor: Actor, targetRole: { code?: string } | null, newRole?: { code?: string } | null) {
+  if (actor.roleCode !== 'super-admin' && (isSuperRole(targetRole) || isSuperRole(newRole ?? null))) {
+    throw forbidden('仅超级管理员可管理超级管理员账号');
+  }
+}
+
+/** 保证系统中至少保留一个启用状态的超级管理员（排除 excludeUserId） */
+async function assertRemainingActiveSuper(excludeUserId?: number) {
+  const superRole = await db()('roles').where({ code: 'super-admin' }).first();
+  if (!superRole) return;
+  let q = db()('users').where({ role_id: superRole.id, is_active: true });
+  if (excludeUserId != null) q = q.whereNot('id', excludeUserId);
+  const other = await q.count<{ c: number }>('* as c').first();
+  if (Number(other?.c || 0) === 0) throw badRequest('系统至少需要保留一个启用状态的超级管理员账号');
+}
 
 function serialize(u: Record<string, unknown>) {
   return {
@@ -25,14 +57,17 @@ export async function listUsers() {
   return rows.map((u) => ({ ...serialize(u), role: u.role_id ? roleMap.get(u.role_id) || null : null }));
 }
 
-export async function createUser(input: {
-  username: string;
-  email?: string | null;
-  phone?: string | null;
-  password: string;
-  roleId: number | null;
-  isActive?: boolean;
-}) {
+export async function createUser(
+  input: {
+    username: string;
+    email?: string | null;
+    phone?: string | null;
+    password: string;
+    roleId: number | null;
+    isActive?: boolean;
+  },
+  actor: Actor,
+) {
   const k = db();
   if (!input.username || !input.password) throw badRequest('用户名和密码必填');
   if (String(input.password).length < 6) throw badRequest('密码长度至少 6 位');
@@ -47,6 +82,10 @@ export async function createUser(input: {
   }
   const dupName = await k('users').where({ username: input.username }).first();
   if (dupName) throw conflict('该用户名已存在');
+
+  const newRole = await findRole(input.roleId);
+  if (input.roleId != null && !newRole) throw badRequest('所选角色不存在');
+  assertCanManageSuper(actor, null, newRole);
 
   const id = await insertAndGetId('users', {
     username: input.username,
@@ -63,6 +102,7 @@ export async function createUser(input: {
 export async function updateUser(
   id: number,
   input: { username?: string; email?: string | null; phone?: string | null; roleId?: number | null; isActive?: boolean },
+  actor: Actor,
 ) {
   const k = db();
   const user = await k('users').where({ id }).first();
@@ -88,6 +128,21 @@ export async function updateUser(
     }
     patch.phone = input.phone || null;
   }
+
+  // ===== 角色层级与自我保护 =====
+  const targetRole = await findRole(user.role_id);
+  const newRole = input.roleId !== undefined ? await findRole(input.roleId) : null;
+  if (input.roleId != null && !newRole) throw badRequest('所选角色不存在');
+  assertCanManageSuper(actor, targetRole, newRole);
+  if (id === actor.userId) {
+    if (input.isActive === false) throw badRequest('不能停用当前登录的账号');
+    if (input.roleId !== undefined && Number(input.roleId) !== Number(user.role_id)) {
+      throw badRequest('不能修改自己的角色');
+    }
+  }
+  const demotingOrDisablingSuper = isSuperRole(targetRole) && (Boolean(newRole && !isSuperRole(newRole)) || input.isActive === false);
+  if (demotingOrDisablingSuper) await assertRemainingActiveSuper(id);
+
   if (input.roleId !== undefined) patch.role_id = input.roleId;
   if (input.isActive !== undefined) patch.is_active = input.isActive;
 
@@ -95,16 +150,20 @@ export async function updateUser(
   return serialize(await k('users').where({ id }).first());
 }
 
-export async function deleteUser(id: number, currentUserId: number) {
+export async function deleteUser(id: number, currentUserId: number, actor?: Actor) {
   if (id === currentUserId) throw badRequest('不能删除当前登录的账号');
   const user = await db()('users').where({ id }).first();
   if (!user) throw notFound('用户不存在');
+  const targetRole = await findRole(user.role_id);
+  if (actor) assertCanManageSuper(actor, targetRole);
+  if (isSuperRole(targetRole)) await assertRemainingActiveSuper(id);
   await db()('users').where({ id }).del();
 }
 
-export async function resetPassword(id: number, newPassword: string) {
+export async function resetPassword(id: number, newPassword: string, actor?: Actor) {
   const user = await db()('users').where({ id }).first();
   if (!user) throw notFound('用户不存在');
+  if (actor) assertCanManageSuper(actor, await findRole(user.role_id));
   if (!newPassword || String(newPassword).length < 6) throw badRequest('新密码长度至少 6 位');
   await db()('users').where({ id }).update({
     password_hash: await hashPassword(newPassword),
