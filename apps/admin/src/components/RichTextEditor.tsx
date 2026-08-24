@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react';
 import { useEditor, EditorContent } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
 import Image from '@tiptap/extension-image';
@@ -11,6 +12,21 @@ export default function RichTextEditor({ value, onChange }: { value: unknown; on
     content: (value as never) || '',
     onUpdate: ({ editor }) => onChange(editor.getJSON()),
   });
+
+  // 外部值变化（记录异步加载完成 / 复用实例切换数据）时同步进编辑器，
+  // 防止「打开旧文章编辑器为空 → 一保存就把正文清空」的数据丢失。
+  const lastValue = useRef(value);
+  useEffect(() => {
+    if (!editor || value === lastValue.current) return;
+    lastValue.current = value;
+    const incoming = typeof value === 'string' ? value : (value ?? { type: 'doc', content: [] });
+    try {
+      if (typeof incoming !== 'string' && JSON.stringify(editor.getJSON()) === JSON.stringify(incoming)) return;
+      editor.commands.setContent(incoming as never, false);
+    } catch {
+      // 值结构异常时忽略，保持现有内容
+    }
+  }, [editor, value]);
 
   if (!editor) {
     return <div className="h-40 rounded-lg border border-slate-300 dark:border-slate-700" />;

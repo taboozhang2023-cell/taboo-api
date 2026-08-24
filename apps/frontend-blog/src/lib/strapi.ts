@@ -1,9 +1,10 @@
 
 // src/lib/strapi.ts
 
-const STRAPI_URL = import.meta.env.PUBLIC_STRAPI_URL || 'http://localhost:1337';
-const STRAPI_BASE = import.meta.env.PUBLIC_STRAPI_BASE || '/api/blog';
-const API_TOKEN = import.meta.env.API_TOKEN;
+// 可选链兜底：非 Vite 环境（如单测/脚本）下 import.meta.env 为 undefined 也能安全导入
+const STRAPI_URL = import.meta.env?.PUBLIC_STRAPI_URL || 'http://localhost:1337';
+const STRAPI_BASE = import.meta.env?.PUBLIC_STRAPI_BASE || '/api/blog';
+const API_TOKEN = import.meta.env?.API_TOKEN;
 
 interface FetchOptions {
   endpoint: string;

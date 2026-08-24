@@ -1,12 +1,23 @@
 ---
 // src/components/StrapiBlocks.astro
 import { getStrapiMediaUrl } from '../lib/strapi';
+import { isTiptapDoc, renderTiptapDoc } from '../lib/tiptap';
 
 interface Props {
   content: any[];
 }
 
 const { content } = Astro.props;
+
+// 富文本字段（TipTap doc 对象）走专用渲染器
+if (isTiptapDoc(content)) {
+  const html = renderTiptapDoc(content);
+  return (
+    <div class="tiptap-doc space-y-4">
+      <Fragment set:html={html} />
+    </div>
+  );
+}
 
 if (!content || !Array.isArray(content)) {
   return null;

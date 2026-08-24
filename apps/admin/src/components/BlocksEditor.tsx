@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ArrowDown, ArrowUp, Bold, Heading1, Heading2, List, Plus, Quote, Trash2 } from 'lucide-react';
 import { cn } from '../lib/utils';
 
@@ -39,6 +39,19 @@ function setText(block: Block, text: string): Block {
 
 export default function BlocksEditor({ value, onChange }: { value: unknown; onChange: (v: unknown) => void }) {
   const [blocks, setBlocks] = useState<Block[]>(Array.isArray(value) ? (value as Block[]) : []);
+
+  // 外部值变化时同步（记录异步加载/实例复用），与自身输出一致则跳过避免回环
+  const lastValue = useRef(value);
+  useEffect(() => {
+    if (value === lastValue.current) return;
+    lastValue.current = value;
+    if (!Array.isArray(value)) return;
+    try {
+      if (JSON.stringify(blocks) !== JSON.stringify(value)) setBlocks(value as Block[]);
+    } catch {
+      // 结构异常忽略
+    }
+  }, [value, blocks]);
 
   function update(next: Block[]) {
     setBlocks(next);
