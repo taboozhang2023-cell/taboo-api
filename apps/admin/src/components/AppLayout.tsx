@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { NavLink, Outlet, useNavigate } from 'react-router-dom';
+import { Navigate, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
   Boxes, ChevronDown, Database, FileText, FolderOpen, KeyRound, LayoutDashboard,
   LogOut, Menu, Monitor, Moon, Settings, Sun, User as UserIcon, X,
@@ -9,14 +9,49 @@ import { useThemeStore, type ThemeMode } from '../stores/theme';
 import { useSpaceStore } from '../stores/space';
 import { apiFetch } from '../lib/api';
 import { cn } from '../lib/utils';
+import { hasAnySpacePermission, hasAnySystemPermission, hasPermission, type Permission } from '../lib/permissions';
 
-const navItems = [
+interface NavItem {
+  to: string;
+  label: string;
+  icon: typeof LayoutDashboard;
+  end?: boolean;
+  /** 返回 true 时菜单可见；permissions 为 null（超管）恒可见 */
+  visible?: (permissions: Permission[] | null | undefined) => boolean;
+}
+
+const navItems: NavItem[] = [
   { to: '/', label: '首页', icon: LayoutDashboard, end: true },
-  { to: '/builder', label: '内容构建器', icon: Boxes },
-  { to: '/manager', label: '内容管理器', icon: Database },
-  { to: '/media', label: '媒体库', icon: FolderOpen },
-  { to: '/settings', label: '设置', icon: Settings },
-  { to: '/docs', label: 'API 文档', icon: FileText },
+  {
+    to: '/builder',
+    label: '内容构建器',
+    icon: Boxes,
+    visible: (perms) => hasPermission(perms, 'read', 'content-types'),
+  },
+  {
+    to: '/manager',
+    label: '内容管理器',
+    icon: Database,
+    visible: (perms) => hasAnySpacePermission(perms, 'read'),
+  },
+  {
+    to: '/media',
+    label: '媒体库',
+    icon: FolderOpen,
+    visible: (perms) => hasAnySpacePermission(perms, 'read'),
+  },
+  {
+    to: '/settings',
+    label: '设置',
+    icon: Settings,
+    visible: (perms) => hasAnySystemPermission(perms, ['settings', 'users', 'roles', 'api-tokens'], 'read'),
+  },
+  {
+    to: '/docs',
+    label: 'API 文档',
+    icon: FileText,
+    visible: (perms) => hasAnySpacePermission(perms, 'read'),
+  },
 ];
 
 function SpaceSwitcher() {
@@ -26,11 +61,18 @@ function SpaceSwitcher() {
   const boxRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    apiFetch<{ data: { id: number; name: string; prefix: string }[] }>('/api/admin/spaces')
+    // 按当前用户权限拉取可访问空间（无需 content-types 权限）
+    apiFetch<{ data: { id: number; name: string; prefix: string }[] }>('/api/admin/spaces/accessible')
       .then((r) => {
-        setSpaces(r.data);
-        const cur = r.data.find((s) => s.prefix === spacePrefix);
-        if (cur && !localStorage.getItem('taboo_space_id')) setSpace(cur.id, cur.prefix);
+        const list = r.data || [];
+        setSpaces(list);
+        // 当前缓存的空间不在可访问列表中时，自动切到第一个可用空间
+        if (list.length > 0 && !list.some((s) => s.prefix === spacePrefix)) {
+          setSpace(list[0].id, list[0].prefix);
+        } else {
+          const cur = list.find((s) => s.prefix === spacePrefix);
+          if (cur && !localStorage.getItem('taboo_space_id')) setSpace(cur.id, cur.prefix);
+        }
       })
       .catch(() => {});
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -61,6 +103,7 @@ function SpaceSwitcher() {
       {open && (
         <div className="absolute right-0 top-full z-50 mt-1 w-56 overflow-hidden rounded-lg border border-slate-200 bg-white py-1 shadow-lg dark:border-slate-700 dark:bg-slate-800">
           <p className="px-3 py-1.5 text-[11px] text-slate-400">切换空间（决定 /api/前缀/... 与媒体范围）</p>
+          {spaces.length === 0 && <p className="px-3 py-2 text-xs text-slate-400">没有可访问的空间，请联系管理员分配权限</p>}
           {spaces.map((s) => (
             <button
               key={s.id}
@@ -83,6 +126,12 @@ export default function AppLayout() {
   const setUser = useAuthStore((s) => s.setUser);
   const logout = useAuthStore((s) => s.logout);
   const { theme, set } = useThemeStore();
+  const permissions = user?.permissions ?? [];
+  const visibleNav = navItems.filter((item) => !item.visible || item.visible(permissions));
+  const location = useLocation();
+  // 深链接防护：当前路径不在可见菜单中（无对应权限）时回到首页；
+  // 用户信息尚未加载完成时先显示加载态，避免误判。
+  const pathAllowed = visibleNav.some((i) => (i.to === '/' ? location.pathname === '/' : location.pathname.startsWith(i.to)));
   const [menuOpen, setMenuOpen] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -138,7 +187,7 @@ export default function AppLayout() {
           <button className="ml-auto text-slate-400 lg:hidden" onClick={() => setSidebarOpen(false)}><X className="h-5 w-5" /></button>
         </div>
         <nav className="flex-1 space-y-1 overflow-y-auto p-3">
-          {navItems.map((item) => (
+          {visibleNav.map((item) => (
             <NavLink
               key={item.to}
               to={item.to}
@@ -206,7 +255,13 @@ export default function AppLayout() {
         </header>
 
         <main className="min-w-0 flex-1 overflow-y-auto p-4 sm:p-6">
-          <Outlet />
+          {!user ? (
+            <div className="flex h-full items-center justify-center text-sm text-slate-400">加载中…</div>
+          ) : !pathAllowed ? (
+            <Navigate to="/" replace />
+          ) : (
+            <Outlet />
+          )}
         </main>
       </div>
     </div>
