@@ -5,6 +5,7 @@ import { parseJson, toJson } from '../../lib/json';
 import { badRequest, conflict, forbidden, notFound } from '../../lib/errors';
 import { SYSTEM_SUBJECTS, permissionsSchema, type Permission } from '../../lib/permissions';
 import { writeAudit } from '../../lib/audit';
+import { invalidateRole } from '../../lib/permission-cache';
 
 /** 操作者上下文：权限内容的写入仅限超级管理员 */
 export interface Actor {
@@ -82,6 +83,7 @@ export async function updateRole(
     patch.permissions = toJson(normalizePermissions(input.permissions));
   }
   await k('roles').where({ id }).update(patch);
+  invalidateRole(id);
   // 审计：记录权限变更前后对比（谁在什么时候把什么角色的权限改成了什么）
   const oldPerms = parseJson<Permission[]>(role.permissions, []);
   await writeAudit(actor, 'role-update', 'roles', id, {
@@ -101,6 +103,7 @@ export async function deleteRole(id: number, actor?: Actor) {
   const users = await db()('users').where({ role_id: id }).first();
   if (users) throw badRequest('该角色下仍有用户，请先调整用户角色');
   await db()('roles').where({ id }).del();
+  invalidateRole(id);
   if (actor) await writeAudit(actor, 'role-delete', 'roles', id, { code: role.code, name: role.name });
 }
 

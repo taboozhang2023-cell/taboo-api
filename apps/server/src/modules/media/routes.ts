@@ -5,6 +5,7 @@ import { badRequest, forbidden } from '../../lib/errors';
 import { hasPermission, type PermissionAction } from '../../lib/permissions';
 import { requireAuth } from '../../middleware/auth';
 import { registry } from '../../registry';
+import { env } from '../../config/env';
 import * as svc from './service';
 
 export const mediaRouter = Router();
@@ -20,9 +21,11 @@ mediaRouter.use((req, _res, next) => {
   next();
 });
 
+// 内存存储配合硬性大小上限：超过 MAX_UPLOAD_SIZE_MB 的请求在传输阶段即被
+// multer 中断，避免「先整块读进内存再校验」造成的内存放大风险。
 const upload = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: 500 * 1024 * 1024 },
+  limits: { fileSize: env.maxUploadMb * 1024 * 1024, files: 1 },
 });
 
 /** 媒体权限按空间：subject = {spacePrefix}:media */

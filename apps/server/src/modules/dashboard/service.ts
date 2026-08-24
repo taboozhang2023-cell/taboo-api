@@ -1,6 +1,11 @@
 import { db } from '../../db/knex';
 import { registry } from '../../registry';
 
+export interface DashScope {
+  allSpace: boolean;
+  spaceIds: number[];
+}
+
 function mediaLite(f: Record<string, unknown>) {
   return {
     id: f.id,
@@ -13,28 +18,41 @@ function mediaLite(f: Record<string, unknown>) {
   };
 }
 
-export async function getStats() {
+function inScope(ct: { spaceId: number | null }, scope: DashScope): boolean {
+  if (scope.allSpace) return true;
+  return ct.spaceId != null && scope.spaceIds.includes(ct.spaceId);
+}
+
+export async function getStats(scope: DashScope): Promise<Record<string, unknown>> {
   const k = db();
   let totalEntries = 0;
   let todayNew = 0;
+  let scopedTypeCount = 0;
   const startOfToday = new Date();
   startOfToday.setHours(0, 0, 0, 0);
 
   for (const ct of registry.collections()) {
+    if (!inScope(ct, scope)) continue;
+    scopedTypeCount += 1;
     totalEntries += Number((await k(ct.tableName!).count('* as c').first())?.c || 0);
     todayNew += Number(
       (await k(ct.tableName!).where('created_at', '>=', startOfToday).count('* as c').first())?.c || 0,
     );
   }
 
-  const mediaFilesCount = Number((await k('media_files').count('* as c').first())?.c || 0);
-  const usersCount = Number((await k('users').count('* as c').first())?.c || 0);
-  const storage = await k('media_files').sum('size as s').first();
+  // 媒体统计按范围裁剪；非全空间视角不返回全局用户数（避免泄露系统规模）
+  let mediaQ = k('media_files');
+  if (!scope.allSpace) {
+    mediaQ = scope.spaceIds.length ? mediaQ.whereIn('space_id', scope.spaceIds) : mediaQ.whereRaw('1 = 0');
+  }
+  const mediaFilesCount = Number((await mediaQ.clone().count('* as c').first())?.c || 0);
+  const storage = await mediaQ.clone().sum('size as s').first();
   const storageBytes = Number(storage?.s || 0);
+  const usersCount = scope.allSpace ? Number((await k('users').count('* as c').first())?.c || 0) : null;
 
   return {
     totalEntries,
-    contentTypesCount: registry.all().length,
+    contentTypesCount: scope.allSpace ? registry.all().length : scopedTypeCount,
     mediaFilesCount,
     usersCount,
     storageBytes,
@@ -42,15 +60,20 @@ export async function getStats() {
   };
 }
 
-export async function getCharts(days = 30) {
+export async function getCharts(days = 30, scope: DashScope): Promise<Record<string, unknown>> {
   const k = db();
 
   const byType = [];
   for (const ct of registry.collections()) {
+    if (!inScope(ct, scope)) continue;
     byType.push({ name: ct.name, count: Number((await k(ct.tableName!).count('* as c').first())?.c || 0) });
   }
 
-  const media = await k('media_files').select('mime');
+  let mediaQ = k('media_files').select('mime');
+  if (!scope.allSpace) {
+    mediaQ = scope.spaceIds.length ? mediaQ.whereIn('space_id', scope.spaceIds) : mediaQ.whereRaw('1 = 0');
+  }
+  const media = await mediaQ;
   const dist: Record<string, number> = {};
   const catLabels: Record<string, string> = {
     image: '图片',
@@ -60,7 +83,7 @@ export async function getCharts(days = 30) {
     text: '文件',
   };
   for (const m of media) {
-    const cat = m.mime.split('/')[0];
+    const cat = String(m.mime).split('/')[0];
     const label = catLabels[cat] || '其他';
     dist[label] = (dist[label] || 0) + 1;
   }
@@ -71,10 +94,11 @@ export async function getCharts(days = 30) {
   since.setHours(0, 0, 0, 0);
   const buckets: Record<string, number> = {};
   for (const ct of registry.collections()) {
+    if (!inScope(ct, scope)) continue;
     const rows = await k(ct.tableName!).where('created_at', '>=', since).select('created_at');
     for (const r of rows) {
       const d = new Date(r.created_at);
-      const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+      const key = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
       buckets[key] = (buckets[key] || 0) + 1;
     }
   }
@@ -82,19 +106,26 @@ export async function getCharts(days = 30) {
   for (let i = days - 1; i >= 0; i--) {
     const d = new Date();
     d.setDate(d.getDate() - i);
-    const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    const key = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
     dailyGrowth.push({ date: key, count: buckets[key] || 0 });
   }
 
   return { byType, byMediaType, dailyGrowth };
 }
 
-export async function getRecent() {
+export async function getRecent(scope: DashScope): Promise<Record<string, unknown>> {
   const k = db();
-  const recentMedia = (await k('media_files').select('*').orderBy('created_at', 'desc').limit(6)).map(mediaLite);
+  let mediaQ = k('media_files').select('*').orderBy('created_at', 'desc').limit(6);
+  if (!scope.allSpace) {
+    mediaQ = (
+      scope.spaceIds.length ? mediaQ.whereIn('space_id', scope.spaceIds) : mediaQ.whereRaw('1 = 0')
+    ) as typeof mediaQ;
+  }
+  const recentMedia = (await mediaQ).map(mediaLite);
 
   const recentEntries: Record<string, unknown>[] = [];
   for (const ct of registry.collections()) {
+    if (!inScope(ct, scope)) continue;
     const titleField = ct.fields.find((f) => ['text', 'uid', 'email', 'enum'].includes(f.type));
     const rows = await k(ct.tableName!).select('*').orderBy('created_at', 'desc').limit(3);
     for (const r of rows) {
@@ -102,7 +133,7 @@ export async function getRecent() {
         id: r.id,
         typeName: ct.name,
         uid: ct.uid,
-        title: titleField ? (r[titleField.name] ?? `#${r.id}`) : `#${r.id}`,
+        title: titleField ? ((r[titleField.name] as string) ?? '#' + r.id) : '#' + r.id,
         createdAt: r.created_at,
       });
     }
@@ -112,11 +143,12 @@ export async function getRecent() {
   return { recentEntries: recentEntries.slice(0, 8), recentMedia };
 }
 
-/** 各空间内容/媒体统计（多前端管理视角） */
-export async function getSpaceStats() {
+/** 各空间内容/媒体统计（多前端管理视角）；仅返回可见范围内的空间 */
+export async function getSpaceStats(scope: DashScope): Promise<Record<string, unknown>[]> {
   const k = db();
   const out: Record<string, unknown>[] = [];
   for (const space of registry.spacesList()) {
+    if (!scope.allSpace && !scope.spaceIds.includes(space.id)) continue;
     const types = registry.typesInSpace(space.id);
     let entries = 0;
     for (const ct of types) {
@@ -128,11 +160,15 @@ export async function getSpaceStats() {
   return out;
 }
 
-/** API 调用统计：全部请求数 + 最近使用的令牌 */
-export async function getApiUsage() {
+/** API 调用统计：令牌属系统级信息，仅全空间视角可见 */
+export async function getApiUsage(scope: DashScope): Promise<Record<string, unknown>> {
+  if (!scope.allSpace) return { totalRequests: 0, tokens: [] };
   const k = db();
   const sum = await k('api_tokens').sum<{ s: number }>('request_count as s').first();
-  const tokens = await k('api_tokens').select('id', 'name', 'request_count', 'last_used_at').orderBy('request_count', 'desc').limit(10);
+  const tokens = await k('api_tokens')
+    .select('id', 'name', 'request_count', 'last_used_at')
+    .orderBy('request_count', 'desc')
+    .limit(10);
   return {
     totalRequests: Number(sum?.s || 0),
     tokens: tokens.map((t) => ({

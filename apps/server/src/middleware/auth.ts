@@ -4,6 +4,7 @@ import { verifyToken } from '../lib/jwt';
 import { generateTokenHash } from '../lib/password';
 import { parseJson } from '../lib/json';
 import { unauthorized } from '../lib/errors';
+import { getCachedRole, setCachedRole } from '../lib/permission-cache';
 
 export interface AuthContext {
   type: 'admin' | 'api-token';
@@ -43,7 +44,23 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
           next(unauthorized('账号不存在或已停用'));
           return;
         }
-        const role = await db()('roles').where({ id: user.role_id }).first();
+        // 角色信息走缓存：省掉每请求一次的 roles 查询与 JSON.parse
+        let roleCode = '';
+        let permissions: unknown[] | null = [];
+        if (user.role_id != null) {
+          const cached = getCachedRole(user.role_id);
+          if (cached) {
+            roleCode = cached.code;
+            permissions = cached.permissions as unknown[] | null;
+          } else {
+            const role = await db()('roles').where({ id: user.role_id }).first();
+            roleCode = role?.code || '';
+            // 角色缺失或 permissions 数据异常时回落为空数组（无权限）；
+            // 超级管理员的合法值就是 null，需保留全权语义。
+            permissions = role ? parseJson<unknown[] | null>(role.permissions, role.code === 'super-admin' ? null : []) : [];
+            setCachedRole(user.role_id, { code: roleCode, permissions });
+          }
+        }
         // 改密/重置密码后签发的截止时间：早于它的令牌一律拒绝（iat 为秒）
         const validAfter = user.token_valid_after ? new Date(user.token_valid_after).getTime() : 0;
         if (validAfter && Number((payload as { iat?: number }).iat || 0) * 1000 < validAfter) {
@@ -54,10 +71,8 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
           type: 'admin',
           userId: user.id,
           roleId: user.role_id,
-          roleCode: role?.code || '',
-          // 角色缺失或 permissions 数据异常时回落为空数组（无权限）；
-          // 超级管理员的合法值就是 null，需保留全权语义。
-          permissions: role ? parseJson(role.permissions, role.code === 'super-admin' ? null : []) : [],
+          roleCode,
+          permissions,
         };
         req.user = user;
         next();
@@ -78,14 +93,27 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
       next(unauthorized('API 令牌已过期'));
       return;
     }
-    await db()('api_tokens').where({ id: apiToken.id }).increment('request_count', 1);
-    await db()('api_tokens').where({ id: apiToken.id }).update({ last_used_at: new Date() });
+    // 计数与最近使用合并为一条 UPDATE；last_used_at 至多每分钟落库一次，
+    // 高频调用下从「每请求 2 次写」降为「每请求 ≤1 次写」。
+    const lastUsedPatch =
+      !apiToken.last_used_at || Date.now() - new Date(apiToken.last_used_at).getTime() > 60_000
+        ? { last_used_at: new Date() }
+        : {};
+    await db()('api_tokens')
+      .where({ id: apiToken.id })
+      .update({ request_count: db().raw('?? + 1', ['request_count']), ...lastUsedPatch });
 
     let permissions: unknown[] | null = parseJson(apiToken.permissions, null);
     if (apiToken.type === 'full-access' && apiToken.role_id) {
-      const role = await db()('roles').where({ id: apiToken.role_id }).first();
-      // 同上：角色缺失/数据异常时不再意外获得全部权限
-      permissions = role ? parseJson(role.permissions, role.code === 'super-admin' ? null : []) : [];
+      const cached = getCachedRole(apiToken.role_id);
+      if (cached) {
+        permissions = cached.permissions as unknown[] | null;
+      } else {
+        const role = await db()('roles').where({ id: apiToken.role_id }).first();
+        // 同上：角色缺失/数据异常时不再意外获得全部权限
+        permissions = role ? parseJson(role.permissions, role.code === 'super-admin' ? null : []) : [];
+        setCachedRole(apiToken.role_id, { code: role?.code || '', permissions });
+      }
     }
 
     req.auth = { type: 'api-token', permissions, tokenId: apiToken.id };

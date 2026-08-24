@@ -27,6 +27,11 @@ export function errorHandler(err: unknown, req: Request, res: Response, _next: N
     res.status(409).json({ error: { code: 'CONFLICT', message: '值已存在（唯一约束冲突）' } });
     return;
   }
+  // multer 上传错误（如超出大小限制）
+  if (anyErr?.code === 'LIMIT_FILE_SIZE') {
+    res.status(413).json({ error: { code: 'FILE_TOO_LARGE', message: '文件大小超过限制' } });
+    return;
+  }
   // eslint-disable-next-line no-console
   console.error('未处理错误:', err);
   res.status(500).json({ error: { code: 'INTERNAL_ERROR', message: '服务器内部错误' } });
