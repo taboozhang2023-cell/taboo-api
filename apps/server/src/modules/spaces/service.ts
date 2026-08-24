@@ -4,6 +4,7 @@ import { registry } from '../../registry';
 import { badRequest, conflict, notFound } from '../../lib/errors';
 import { ulid } from '../../lib/ulid';
 import { createContentType } from '../content-types/service';
+import type { Permission } from '../../lib/permissions';
 
 function serialize(s: Record<string, unknown>) {
   return {
@@ -18,6 +19,22 @@ function serialize(s: Record<string, unknown>) {
 
 export function listSpaces() {
   return registry.spacesList();
+}
+
+/**
+ * 当前用户「可访问」的空间：对某空间下任一 subject（{prefix}:* / {prefix}:media /
+ * 具体类型 uid）拥有任意权限。用于空间切换器；超级管理员（permissions=null）返回全部。
+ */
+export function accessibleSpaces(permissions: unknown[] | null | undefined) {
+  const all = registry.spacesList();
+  if (permissions === null) return all;
+  if (!Array.isArray(permissions)) return [];
+  return all.filter((s) =>
+    (permissions as Permission[]).some((p) => {
+      const subject = typeof p?.subject === 'string' ? p.subject : '';
+      return subject.startsWith(`${s.prefix}:`);
+    }),
+  );
 }
 
 export async function createSpace(input: { name: string; prefix: string; description?: string; withExample?: boolean }) {

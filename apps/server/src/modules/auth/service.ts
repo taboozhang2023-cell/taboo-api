@@ -1,6 +1,7 @@
 import { db } from '../../db/knex';
 import { signAccessToken, signRefreshToken, verifyToken } from '../../lib/jwt';
 import { hashPassword, verifyPassword } from '../../lib/password';
+import { parseJson } from '../../lib/json';
 import { badRequest, notFound, unauthorized } from '../../lib/errors';
 
 function serializeUser(user: Record<string, unknown>, role: Record<string, unknown> | undefined) {
@@ -15,6 +16,9 @@ function serializeUser(user: Record<string, unknown>, role: Record<string, unkno
     role: role
       ? { id: role.id, name: role.name, code: role.code }
       : null,
+    roleCode: role?.code || '',
+    // 权限列表（null = 全部权限，仅超级管理员）；供前端按权限渲染菜单与空间切换
+    permissions: role ? parseJson(role.permissions, role.code === 'super-admin' ? null : []) : [],
   };
 }
 

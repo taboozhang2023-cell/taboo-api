@@ -2,11 +2,24 @@ import { Router } from 'express';
 import { asyncHandler } from '../../lib/asyncHandler';
 import { requireAuth } from '../../middleware/auth';
 import { requirePermission } from '../../middleware/permission';
+import { hasPermission } from '../../lib/permissions';
 import * as svc from './service';
 
 export const spacesRouter = Router();
 
 spacesRouter.use(requireAuth);
+
+// 空间切换器专用：按当前用户权限返回可访问空间（无需 content-types 权限）
+spacesRouter.get(
+  '/accessible',
+  asyncHandler(async (req, res) => {
+    const auth = req.auth!;
+    const canSeeAll =
+      auth.type === 'admin' &&
+      (auth.roleCode === 'super-admin' || hasPermission(auth.permissions as never, 'read', 'content-types'));
+    res.json({ data: canSeeAll ? svc.listSpaces() : svc.accessibleSpaces(auth.permissions) });
+  }),
+);
 
 spacesRouter.get(
   '/',
