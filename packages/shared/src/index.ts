@@ -1,3 +1,34 @@
+// ===== 权限（前后端共用，判断逻辑必须保持一致）=====
+
+export type PermissionAction = 'create' | 'read' | 'update' | 'delete';
+
+export interface Permission {
+  action: PermissionAction;
+  subject: string;
+}
+
+/**
+ * 权限判断（与后端 apps/server/src/lib/permissions.ts 同一实现）：
+ * - permissions 为 null 表示全部权限（超级管理员）
+ * - '*' 只通配「空间级」subject（含冒号）；系统模块必须显式授权
+ * - '{prefix}:*' 通配该空间全部 subject
+ */
+export function hasPermission(
+  permissions: Permission[] | null | undefined,
+  action: PermissionAction,
+  subject: string,
+): boolean {
+  if (permissions === null) return true;
+  if (!Array.isArray(permissions)) return false;
+  return permissions.some((p) => {
+    if (p.action !== action) return false;
+    if (p.subject === '*') return subject.includes(':');
+    if (p.subject === subject) return true;
+    if (p.subject.endsWith(':*') && subject.startsWith(p.subject.slice(0, -1))) return true;
+    return false;
+  });
+}
+
 export type FieldType =
   | 'text'
   | 'textarea'

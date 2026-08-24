@@ -180,9 +180,9 @@ export default function BuilderPage() {
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="font-mono text-sm text-slate-800 dark:text-slate-200">{f.name}</span>
                         <Badge color="indigo">{FIELD_TYPES.find((t) => t.value === f.type)?.label || f.type}</Badge>
-                        {f.options?.required && <Badge color="red">必填</Badge>}
-                        {f.options?.unique && <Badge color="amber">唯一</Badge>}
-                        {f.options?.private && <Badge color="slate">私有</Badge>}
+                        {f.options?.required ? <Badge color="red">必填</Badge> : null}
+                        {f.options?.unique ? <Badge color="amber">唯一</Badge> : null}
+                        {f.options?.private ? <Badge color="slate">私有</Badge> : null}
                       </div>
                       <p className="truncate text-xs text-slate-400">{f.label}</p>
                     </div>

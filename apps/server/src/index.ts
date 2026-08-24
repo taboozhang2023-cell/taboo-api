@@ -13,6 +13,7 @@ import { seed } from './db/seed';
 import { registry } from './registry';
 import { seedExampleTypes } from './db/example-types';
 import { seedBlog } from './db/seed-blog';
+import { backfillContentIndexes } from './db/backfill-indexes';
 import { notFoundHandler, errorHandler } from './middleware/error';
 import { authRouter } from './modules/auth/routes';
 import { usersRouter } from './modules/users/routes';
@@ -35,6 +36,7 @@ async function main(): Promise<void> {
   if (env.seedExamples) await seedExampleTypes();
   if (env.seedBlog) await seedBlog();
   await registry.load();
+  await backfillContentIndexes();
 
   fs.mkdirSync(resolvePath(env.uploadDir), { recursive: true });
 

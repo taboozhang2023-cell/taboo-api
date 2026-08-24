@@ -4,6 +4,7 @@ import { seed } from './seed';
 import { registry } from '../registry';
 import { seedExampleTypes } from './example-types';
 import { seedBlog } from './seed-blog';
+import { backfillContentIndexes } from './backfill-indexes';
 import { env } from '../config/env';
 
 async function main(): Promise<void> {
@@ -14,6 +15,7 @@ async function main(): Promise<void> {
   if (env.seedExamples) await seedExampleTypes();
   if (env.seedBlog) await seedBlog();
   await registry.load();
+  await backfillContentIndexes();
   // eslint-disable-next-line no-console
   console.log('✅ 数据库迁移与种子数据完成');
   process.exit(0);

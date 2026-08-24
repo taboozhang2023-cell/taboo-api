@@ -20,11 +20,13 @@ export default function RichTextEditor({ value, onChange }: { value: unknown; on
 
   function addImage() {
     const url = window.prompt('请输入图片 URL：');
-    if (url) editor.chain().focus().setImage({ src: url }).run();
+    if (!url || !editor) return;
+    editor.chain().focus().setImage({ src: url }).run();
   }
   function addLink() {
     const url = window.prompt('请输入链接 URL：');
-    if (url) editor.chain().focus().extendMarkRange('link').setLink({ href: url }).run();
+    if (!url || !editor) return;
+    editor.chain().focus().extendMarkRange('link').setLink({ href: url }).run();
   }
 
   return (

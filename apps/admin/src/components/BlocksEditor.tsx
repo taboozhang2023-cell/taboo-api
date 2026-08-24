@@ -2,11 +2,16 @@ import { useState } from 'react';
 import { ArrowDown, ArrowUp, Bold, Heading1, Heading2, List, Plus, Quote, Trash2 } from 'lucide-react';
 import { cn } from '../lib/utils';
 
+type BlockChild = { type: 'text'; text: string; bold?: boolean };
+interface BlockListItem {
+  type: 'list-item';
+  children: BlockChild[];
+}
 interface Block {
   type: string;
   level?: number;
   format?: string;
-  children: { type: 'text'; text: string; bold?: boolean }[];
+  children: (BlockChild | BlockListItem)[];
 }
 
 function emptyBlock(type: string): Block {
@@ -55,7 +60,8 @@ export default function BlocksEditor({ value, onChange }: { value: unknown; onCh
   function toggleBold(i: number) {
     update(blocks.map((b, idx) => {
       if (idx !== i || b.type === 'list') return b;
-      const child = b.children[0] || { type: 'text', text: '' };
+      const child = b.children[0];
+      if (!child || child.type !== 'text') return b;
       return { ...b, children: [{ ...child, bold: !child.bold }] };
     }));
   }
@@ -74,7 +80,7 @@ export default function BlocksEditor({ value, onChange }: { value: unknown; onCh
         <div key={i} className="rounded-lg border border-slate-200 p-2 dark:border-slate-700">
           <div className="mb-1 flex items-center gap-0.5">
             <span className="mr-auto text-[10px] font-medium uppercase tracking-wide text-slate-400">{b.type}{b.level ? ` h${b.level}` : ''}</span>
-            <button type="button" className="rounded p-1 hover:bg-slate-100 dark:hover:bg-slate-700" onClick={() => toggleBold(i)} title="加粗"><Bold className={cn('h-3.5 w-3.5', b.children[0]?.bold && 'text-brand-600')} /></button>
+            <button type="button" className="rounded p-1 hover:bg-slate-100 dark:hover:bg-slate-700" onClick={() => toggleBold(i)} title="加粗"><Bold className={cn('h-3.5 w-3.5', b.children[0]?.type === 'text' && b.children[0]?.bold && 'text-brand-600')} /></button>
             {b.type === 'heading' && (
               <select className="rounded border border-slate-200 text-xs dark:border-slate-600 dark:bg-slate-800" value={b.level} onChange={(e) => update(blocks.map((x, idx) => (idx === i ? { ...x, level: Number(e.target.value) } : x)))}>
                 <option value={1}>H1</option><option value={2}>H2</option><option value={3}>H3</option>
@@ -89,7 +95,7 @@ export default function BlocksEditor({ value, onChange }: { value: unknown; onCh
             onChange={(e) => edit(i, e.target.value)}
             rows={b.type === 'code' ? 4 : 2}
             className={cn('w-full rounded border border-slate-200 bg-white px-2.5 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100',
-              b.type === 'code' && 'font-mono text-xs', b.children[0]?.bold && 'font-bold')}
+              b.type === 'code' && 'font-mono text-xs', b.children[0]?.type === 'text' && b.children[0]?.bold && 'font-bold')}
           />
         </div>
       ))}

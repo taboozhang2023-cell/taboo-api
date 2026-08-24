@@ -51,7 +51,8 @@ export async function apiFetch<T = unknown>(path: string, options: RequestInit =
 
   const res = await fetch(path, { ...options, headers, credentials: 'include' });
 
-  if (res.status === 401 && !options.headers?.['x-skip-refresh']) {
+  const skipRefresh = (options.headers as Record<string, unknown> | undefined)?.['x-skip-refresh'];
+  if (res.status === 401 && !skipRefresh) {
     const ok = await tryRefresh();
     if (ok) return apiFetch(path, options);
     onUnauthorized?.();

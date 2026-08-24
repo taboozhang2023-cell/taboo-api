@@ -234,6 +234,11 @@ export default function AppLayout() {
                   {(user?.username || 'A').slice(0, 1).toUpperCase()}
                 </div>
                 <span className="hidden text-sm font-medium text-slate-700 dark:text-slate-200 sm:block">{user?.username || '...'}</span>
+                {user?.role?.name && (
+                  <span className="hidden rounded-md bg-brand-50 px-1.5 py-0.5 text-[10px] font-medium text-brand-600 dark:bg-brand-900/50 dark:text-brand-300 md:block">
+                    {user.role.name}
+                  </span>
+                )}
                 <ChevronDown className="h-4 w-4 text-slate-400" />
               </button>
               {menuOpen && (

@@ -85,10 +85,15 @@ async function createTable(tableName: string, cols: FieldDef[], builtins: TypeBu
   const k = db();
   await k.schema.createTable(tableName, (t) => {
     t.increments('id').primary();
-    t.string('document_id').nullable();
-    if (builtins.publish) t.timestamp('published_at').nullable();
-    if (builtins.softDelete) t.timestamp('deleted_at').nullable();
-    for (const c of cols) addColumn(t, c);
+    // 热路径索引：documentId 查找、发布过滤、回收站过滤
+    t.string('document_id').nullable().index();
+    if (builtins.publish) t.timestamp('published_at').nullable().index();
+    if (builtins.softDelete) t.timestamp('deleted_at').nullable().index();
+    for (const c of cols) {
+      addColumn(t, c);
+      // 拥有方关系列即外键，建索引加速关联查询
+      if (c.type === 'relation') t.index([c.name]);
+    }
     t.timestamps(true, true);
   });
 }

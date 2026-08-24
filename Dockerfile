@@ -33,6 +33,9 @@ COPY --from=build /app/apps/admin/dist apps/admin/dist
 ENV NODE_ENV=production
 ENV HOST=0.0.0.0
 ENV PORT=1337
+# 生产镜像默认不注入演示数据（需要时在 compose/env 里显式开启）
+ENV SEED_EXAMPLES=false
+ENV SEED_BLOG=false
 
 EXPOSE 1337
 CMD ["pnpm", "--filter", "@taboo/server", "start"]

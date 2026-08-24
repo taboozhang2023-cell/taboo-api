@@ -9,7 +9,8 @@
     "dev:server": "pnpm --filter @taboo/server dev",
     "dev:admin": "pnpm --filter @taboo/admin dev",
     "build": "pnpm -r build",
-    "start": "pnpm --filter @taboo/server start"
+    "start": "pnpm --filter @taboo/server start",
+    "typecheck": "pnpm --filter @taboo/shared exec tsc --noEmit && pnpm --filter @taboo/server exec tsc --noEmit && pnpm --filter @taboo/admin exec tsc --noEmit"
   },
   "pnpm": {
     "onlyBuiltDependencies": ["better-sqlite3"]

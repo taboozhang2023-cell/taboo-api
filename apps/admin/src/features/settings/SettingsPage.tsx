@@ -122,6 +122,9 @@ function RoleCreateModal({ onClose, onDone }: { onClose: () => void; onDone: () 
 
 function RolePermissionModal({ role, onClose, onDone }: { role: any; onClose: () => void; onDone: () => void }) {
   const toast = useToast();
+  const user = useAuthStore((s) => s.user);
+  // 与后端一致：权限内容仅超级管理员可写，其他人进入即只读
+  const canEdit = user?.roleCode === 'super-admin' || user?.permissions === null;
   const [perms, setPerms] = useState<any[]>(role.permissions || []);
   const [loading, setLoading] = useState(false);
   const [activeTab, setActiveTab] = useState('__system__');
@@ -185,7 +188,7 @@ function RolePermissionModal({ role, onClose, onDone }: { role: any; onClose: ()
   }
 
   return (
-    <Modal open onClose={onClose} title={`编辑「${role.name}」权限`} wide footer={<><Button variant="outline" onClick={onClose}>取消</Button><Button onClick={submit} loading={loading}>保存</Button></>}>
+    <Modal open onClose={onClose} title={`编辑「${role.name}」权限`} wide footer={<><Button variant="outline" onClick={onClose}>取消</Button><Button onClick={submit} loading={loading} disabled={!canEdit}>保存</Button></>}>
       {/* Tab：系统模块 / 各空间 */}
       <div className="mb-3 flex flex-wrap gap-1 rounded-lg bg-slate-100 p-1 dark:bg-slate-800">
         {groups.map(([prefix, list]) => {
@@ -206,8 +209,14 @@ function RolePermissionModal({ role, onClose, onDone }: { role: any; onClose: ()
         })}
       </div>
 
+      {!canEdit && (
+        <div className="mb-2 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-700 dark:bg-amber-900/30 dark:text-amber-300">
+          仅超级管理员可修改角色权限，当前为只读视图
+        </div>
+      )}
+
       {/* 工具栏：整体全选 + 当前组全选 */}
-      <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
+      <div className={cn('mb-2 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400', !canEdit && 'pointer-events-none opacity-60')}>
         <span>{current?.[0] === '__system__' ? '系统模块' : `空间 ${current?.[0]}`} · {items.length} 项</span>
         <div className="flex items-center gap-3">
           <label className="flex cursor-pointer items-center gap-1.5">
