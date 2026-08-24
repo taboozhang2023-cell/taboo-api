@@ -49,7 +49,9 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
           userId: user.id,
           roleId: user.role_id,
           roleCode: role?.code || '',
-          permissions: role ? parseJson(role.permissions, null) : null,
+          // 角色缺失或 permissions 数据异常时回落为空数组（无权限）；
+          // 超级管理员的合法值就是 null，需保留全权语义。
+          permissions: role ? parseJson(role.permissions, role.code === 'super-admin' ? null : []) : [],
         };
         req.user = user;
         next();
@@ -76,7 +78,8 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
     let permissions: unknown[] | null = parseJson(apiToken.permissions, null);
     if (apiToken.type === 'full-access' && apiToken.role_id) {
       const role = await db()('roles').where({ id: apiToken.role_id }).first();
-      permissions = role ? parseJson(role.permissions, null) : null;
+      // 同上：角色缺失/数据异常时不再意外获得全部权限
+      permissions = role ? parseJson(role.permissions, role.code === 'super-admin' ? null : []) : [];
     }
 
     req.auth = { type: 'api-token', permissions, tokenId: apiToken.id };

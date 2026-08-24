@@ -717,6 +717,12 @@ export async function setPublished(
   return data[0];
 }
 
+/** 单一类型是否已存在记录（用于首建要求 create 权限） */
+export async function singleExists(ct: LoadedContentType): Promise<boolean> {
+  const row = await db()(ct.tableName!).orderBy('id', 'asc').limit(1).first();
+  return !!row;
+}
+
 export async function getSingle(ct: LoadedContentType, ctx: Ctx): Promise<Record<string, unknown> | null> {
   const row = await baseQuery(ct, ctx).orderBy('id', 'asc').first();
   if (!row) return null;

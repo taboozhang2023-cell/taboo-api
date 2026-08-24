@@ -68,7 +68,9 @@ export function registerContentRoutes(app: Express): void {
         return;
       }
       if (req.method === 'PUT' && ct.kind === 'singleType') {
-        checkPerm(req, 'update', ct);
+        // 首次落库视为「新建」，要求 create；已有记录的更新才要求 update
+        const exists = await svc.singleExists(ct);
+        checkPerm(req, exists ? 'update' : 'create', ct);
         res.json({ data: await svc.upsertSingle(ct, req.body || {}, ctx) });
         return;
       }
