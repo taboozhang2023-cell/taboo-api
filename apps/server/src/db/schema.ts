@@ -10,6 +10,15 @@ export async function ensureSystemSchema(): Promise<void> {
     }
   }
 
+  // 多空间改造前的旧库媒体表没有 space_id，插入文件夹/文件时会直接报错
+  for (const table of ['media_folders', 'media_files'] as const) {
+    if (await k.schema.hasTable(table)) {
+      if (!(await k.schema.hasColumn(table, 'space_id'))) {
+        await k.schema.alterTable(table, (t) => t.integer('space_id').nullable().index());
+      }
+    }
+  }
+
 
   if (!(await k.schema.hasTable('roles'))) {
     await k.schema.createTable('roles', (t) => {
@@ -102,6 +111,7 @@ export async function ensureSystemSchema(): Promise<void> {
       t.string('name').notNullable();
       t.integer('parent_id').nullable();
       t.string('path').notNullable().defaultTo('/');
+      t.integer('space_id').nullable().index();
       t.timestamps(true, true);
     });
   }
@@ -147,5 +157,16 @@ export async function ensureSystemSchema(): Promise<void> {
       t.text('meta').nullable();
       t.timestamp('created_at').nullable();
     });
+  }
+
+  // ===== 旧媒体数据空间归属回填 =====
+  // 此时 api_spaces 已确保存在；把无归属的历史文件夹/文件挂到最早创建的空间
+  // （多空间之前只有一个默认空间）。幂等：无空值时 UPDATE 影响 0 行。
+  if (await k.schema.hasTable('api_spaces')) {
+    for (const table of ['media_folders', 'media_files'] as const) {
+      if ((await k.schema.hasTable(table)) && (await k.schema.hasColumn(table, 'space_id'))) {
+        await k(table).whereNull('space_id').update({ space_id: k.raw('(select min(id) from api_spaces)') as never });
+      }
+    }
   }
 }
