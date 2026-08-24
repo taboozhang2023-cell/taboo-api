@@ -44,6 +44,12 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
           return;
         }
         const role = await db()('roles').where({ id: user.role_id }).first();
+        // 改密/重置密码后签发的截止时间：早于它的令牌一律拒绝（iat 为秒）
+        const validAfter = user.token_valid_after ? new Date(user.token_valid_after).getTime() : 0;
+        if (validAfter && Number((payload as { iat?: number }).iat || 0) * 1000 < validAfter) {
+          next(unauthorized('登录状态已失效，请重新登录'));
+          return;
+        }
         req.auth = {
           type: 'admin',
           userId: user.id,

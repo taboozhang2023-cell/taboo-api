@@ -20,7 +20,8 @@ apiTokensRouter.post(
   '/',
   requirePermission('create', 'api-tokens'),
   asyncHandler(async (req, res) => {
-    const created = await svc.createToken(req.body, Number(req.auth!.userId));
+    const actor = { userId: req.auth!.userId ?? null, username: (req.user?.username as string) ?? null };
+    const created = await svc.createToken(req.body, actor);
     res.status(201).json({ data: created });
   }),
 );
@@ -29,7 +30,8 @@ apiTokensRouter.delete(
   '/:id',
   requirePermission('delete', 'api-tokens'),
   asyncHandler(async (req, res) => {
-    await svc.revokeToken(Number(req.params.id));
+    const actor = { userId: req.auth!.userId ?? null, username: (req.user?.username as string) ?? null };
+    await svc.revokeToken(Number(req.params.id), actor);
     res.json({ data: { ok: true } });
   }),
 );

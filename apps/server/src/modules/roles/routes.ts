@@ -29,7 +29,7 @@ rolesRouter.post(
   '/',
   requirePermission('create', 'roles'),
   asyncHandler(async (req, res) => {
-    const actor: Actor = { userId: req.auth!.userId, roleCode: req.auth!.roleCode || '' };
+    const actor: Actor = { userId: req.auth!.userId, roleCode: req.auth!.roleCode || '', username: (req.user?.username as string) ?? null };
     res.status(201).json({ data: await svc.createRole(req.body, actor) });
   }),
 );
@@ -38,7 +38,7 @@ rolesRouter.put(
   '/:id',
   requirePermission('update', 'roles'),
   asyncHandler(async (req, res) => {
-    const actor: Actor = { userId: req.auth!.userId, roleCode: req.auth!.roleCode || '' };
+    const actor: Actor = { userId: req.auth!.userId, roleCode: req.auth!.roleCode || '', username: (req.user?.username as string) ?? null };
     res.json({ data: await svc.updateRole(Number(req.params.id), req.body, actor) });
   }),
 );

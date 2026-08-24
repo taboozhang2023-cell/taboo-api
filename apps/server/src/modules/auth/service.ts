@@ -51,7 +51,7 @@ export async function login(identifier: string, password: string, rememberMe: bo
 }
 
 export async function refresh(refreshToken: string) {
-  let payload: { sub?: number; type?: string };
+  let payload: { sub?: number; type?: string; iat?: number };
   try {
     payload = verifyToken(refreshToken) as { sub?: number; type?: string };
   } catch {
@@ -61,6 +61,11 @@ export async function refresh(refreshToken: string) {
 
   const user = await db()('users').where({ id: payload.sub }).first();
   if (!user || !user.is_active) throw unauthorized('账号不存在或已停用');
+  // 改密后旧刷新令牌不可再续签（iat 为秒）
+  const validAfter = user.token_valid_after ? new Date(user.token_valid_after).getTime() : 0;
+  if (validAfter && Number(payload.iat || 0) * 1000 < validAfter) {
+    throw unauthorized('登录状态已失效，请重新登录');
+  }
   const role = user.role_id ? await db()('roles').where({ id: user.role_id }).first() : undefined;
   const token = signAccessToken({
     sub: user.id,
@@ -89,5 +94,7 @@ export async function changePassword(userId: number, oldPassword: string, newPas
   await db()('users').where({ id: userId }).update({
     password_hash: hash,
     must_change_password: false,
+    // 使该用户所有已签发令牌立即失效
+    token_valid_after: new Date(),
   });
 }

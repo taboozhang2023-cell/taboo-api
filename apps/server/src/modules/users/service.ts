@@ -2,11 +2,13 @@ import { db } from '../../db/knex';
 import { insertAndGetId } from '../../lib/db';
 import { hashPassword } from '../../lib/password';
 import { badRequest, conflict, forbidden, notFound } from '../../lib/errors';
+import { writeAudit } from '../../lib/audit';
 
 /** 操作者上下文：用于角色层级保护 */
 export interface Actor {
   userId: number;
   roleCode: string;
+  username?: string | null;
 }
 
 async function findRole(roleId: number | null | undefined) {
@@ -96,6 +98,7 @@ export async function createUser(
     is_active: input.isActive !== false,
     must_change_password: true,
   });
+  await writeAudit(actor, 'user-create', 'users', id, { username: input.username, roleId: input.roleId ?? null });
   return serialize(await k('users').where({ id }).first());
 }
 
@@ -147,6 +150,14 @@ export async function updateUser(
   if (input.isActive !== undefined) patch.is_active = input.isActive;
 
   await k('users').where({ id }).update(patch);
+  // 审计：记录改了哪些字段，角色调整记录前后值
+  await writeAudit(actor, 'user-update', 'users', id, {
+    username: user.username,
+    changedFields: Object.keys(patch),
+    roleBefore: targetRole?.code ?? null,
+    roleAfter: newRole?.code ?? (input.roleId === null ? null : undefined),
+    isActiveAfter: input.isActive,
+  });
   return serialize(await k('users').where({ id }).first());
 }
 
@@ -158,6 +169,9 @@ export async function deleteUser(id: number, currentUserId: number, actor?: Acto
   if (actor) assertCanManageSuper(actor, targetRole);
   if (isSuperRole(targetRole)) await assertRemainingActiveSuper(id);
   await db()('users').where({ id }).del();
+  if (actor) {
+    await writeAudit(actor, 'user-delete', 'users', id, { username: user.username, roleCode: targetRole?.code ?? null });
+  }
 }
 
 export async function resetPassword(id: number, newPassword: string, actor?: Actor) {
@@ -168,5 +182,10 @@ export async function resetPassword(id: number, newPassword: string, actor?: Act
   await db()('users').where({ id }).update({
     password_hash: await hashPassword(newPassword),
     must_change_password: true,
+    // 被重置方所有已签发令牌立即失效
+    token_valid_after: new Date(),
   });
+  if (actor) {
+    await writeAudit(actor, 'user-reset-password', 'users', id, { username: user.username });
+  }
 }

@@ -3,6 +3,7 @@ import { asyncHandler } from '../../lib/asyncHandler';
 import { requireAuth } from '../../middleware/auth';
 import { requirePermission } from '../../middleware/permission';
 import * as svc from './service';
+import { writeAudit } from '../../lib/audit';
 
 export const settingsRouter = Router();
 
@@ -20,7 +21,16 @@ settingsRouter.put(
   '/:key',
   requirePermission('update', 'settings'),
   asyncHandler(async (req, res) => {
-    res.json({ data: await svc.updateSetting(req.params.key, req.body?.value) });
+    const value = req.body?.value;
+    await svc.updateSetting(req.params.key, value);
+    await writeAudit(
+      { userId: req.auth!.userId ?? null, username: (req.user?.username as string) ?? null },
+      'settings-update',
+      'settings',
+      req.params.key,
+      { value },
+    );
+    res.json({ data: { key: req.params.key, value } });
   }),
 );
 

@@ -4,6 +4,7 @@ import { generateToken, generateTokenHash } from '../../lib/password';
 import { parseJson, toJson } from '../../lib/json';
 import { badRequest, notFound } from '../../lib/errors';
 import { permissionsSchema, type Permission } from '../../lib/permissions';
+import { writeAudit, type AuditActor } from '../../lib/audit';
 
 function serialize(t: Record<string, unknown>) {
   return {
@@ -31,7 +32,7 @@ export async function createToken(input: {
   roleId?: number | null;
   permissions?: Permission[] | null;
   expiresAt?: string | null;
-}, createdBy: number) {
+}, actor: AuditActor) {
   if (!input.name) throw badRequest('令牌名称必填');
   const token = generateToken();
   const hash = generateTokenHash(token);
@@ -44,13 +45,16 @@ export async function createToken(input: {
     role_id: type === 'full-access' ? input.roleId || null : null,
     permissions: type === 'custom' ? toJson(permissionsSchema.parse(input.permissions ?? [])) : null,
     expires_at: input.expiresAt ? new Date(input.expiresAt) : null,
-    created_by: createdBy,
+    created_by: typeof actor.userId === 'number' ? actor.userId : null,
   });
+  // 审计：只记名称与类型，绝不记录令牌明文
+  await writeAudit(actor, 'token-create', 'api-tokens', id, { name: input.name, type, roleId: input.roleId ?? null });
   return { id, name: input.name, token, type, expiresAt: input.expiresAt || null };
 }
 
-export async function revokeToken(id: number) {
+export async function revokeToken(id: number, actor?: AuditActor) {
   const t = await db()('api_tokens').where({ id }).first();
   if (!t) throw notFound('令牌不存在');
   await db()('api_tokens').where({ id }).del();
+  if (actor) await writeAudit(actor, 'token-revoke', 'api-tokens', id, { name: t.name, type: t.type });
 }

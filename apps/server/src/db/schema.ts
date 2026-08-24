@@ -3,6 +3,14 @@ import { db } from './knex';
 export async function ensureSystemSchema(): Promise<void> {
   const k = db();
 
+  // ===== 轻量增量迁移（为已有库补充新列）=====
+  if (await k.schema.hasTable('users')) {
+    if (!(await k.schema.hasColumn('users', 'token_valid_after'))) {
+      await k.schema.alterTable('users', (t) => t.timestamp('token_valid_after').nullable());
+    }
+  }
+
+
   if (!(await k.schema.hasTable('roles'))) {
     await k.schema.createTable('roles', (t) => {
       t.increments('id').primary();
@@ -26,6 +34,8 @@ export async function ensureSystemSchema(): Promise<void> {
       t.integer('avatar_media_id').nullable();
       t.boolean('is_active').notNullable().defaultTo(true);
       t.boolean('must_change_password').notNullable().defaultTo(false);
+      // 该时间点之后签发的令牌才有效；改密/重置密码时刷新，使旧令牌立即失效
+      t.timestamp('token_valid_after').nullable();
       t.timestamps(true, true);
     });
   }

@@ -5,6 +5,7 @@ import { insertAndGetId } from '../../lib/db';
 import { registry } from '../../registry';
 import { parseJson, toJson } from '../../lib/json';
 import { badRequest, conflict, notFound } from '../../lib/errors';
+import { writeAudit } from '../../lib/audit';
 import { hashPassword, randomString } from '../../lib/password';
 import { ulid } from '../../lib/ulid';
 import { joinTableName } from '../schema-builder/service';
@@ -30,15 +31,8 @@ export async function logAudit(
   subjectId?: string | number | null,
   meta?: unknown,
 ): Promise<void> {
-  await db()('audit_logs').insert({
-    user_id: ctx.userId ?? null,
-    username: ctx.username ?? null,
-    action,
-    subject,
-    subject_id: subjectId == null ? null : String(subjectId),
-    meta: meta === undefined ? null : toJson(meta),
-    created_at: new Date(),
-  });
+  // 委托统一审计库（与 roles/users/tokens/settings 共用）
+  return writeAudit({ userId: ctx.userId ?? null, username: ctx.username ?? null }, action, subject, subjectId, meta);
 }
 
 // ============ 序列化 ============

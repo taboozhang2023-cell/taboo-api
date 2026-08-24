@@ -4,11 +4,13 @@ import { registry } from '../../registry';
 import { parseJson, toJson } from '../../lib/json';
 import { badRequest, conflict, forbidden, notFound } from '../../lib/errors';
 import { SYSTEM_SUBJECTS, permissionsSchema, type Permission } from '../../lib/permissions';
+import { writeAudit } from '../../lib/audit';
 
 /** 操作者上下文：权限内容的写入仅限超级管理员 */
 export interface Actor {
   userId?: number;
   roleCode: string;
+  username?: string | null;
 }
 
 function assertActorSuper(actor: Actor) {
@@ -56,6 +58,7 @@ export async function createRole(
     is_default: false,
     permissions: toJson(permissions),
   });
+  await writeAudit(actor, 'role-create', 'roles', id, { name: input.name, code: input.code, permissionCount: permissions.length });
   return serialize(await k('roles').where({ id }).first());
 }
 
@@ -79,16 +82,26 @@ export async function updateRole(
     patch.permissions = toJson(normalizePermissions(input.permissions));
   }
   await k('roles').where({ id }).update(patch);
+  // 审计：记录权限变更前后对比（谁在什么时候把什么角色的权限改成了什么）
+  const oldPerms = parseJson<Permission[]>(role.permissions, []);
+  await writeAudit(actor, 'role-update', 'roles', id, {
+    code: role.code,
+    name: input.name ?? role.name,
+    changedFields: Object.keys(patch),
+    permissionsBefore: Array.isArray(oldPerms) ? oldPerms : null,
+    permissionsAfter: input.permissions !== undefined ? normalizePermissions(input.permissions) : undefined,
+  });
   return serialize(await k('roles').where({ id }).first());
 }
 
-export async function deleteRole(id: number) {
+export async function deleteRole(id: number, actor?: Actor) {
   const role = await db()('roles').where({ id }).first();
   if (!role) throw notFound('角色不存在');
   if (role.code === 'super-admin') throw badRequest('超级管理员角色不可删除');
   const users = await db()('users').where({ role_id: id }).first();
   if (users) throw badRequest('该角色下仍有用户，请先调整用户角色');
   await db()('roles').where({ id }).del();
+  if (actor) await writeAudit(actor, 'role-delete', 'roles', id, { code: role.code, name: role.name });
 }
 
 /** 权限矩阵的 subject 列表：系统模块 + 按空间分组的类型与媒体 */
