@@ -17,7 +17,8 @@ function ctxOf(req: Request): svc.Ctx {
   return {
     stripPrivate: req.auth?.type === 'api-token',
     populate,
-    withDeleted: req.query.withDeleted === 'true',
+    // 回收站内容仅管理员可见，API 令牌传 withDeleted 无效
+    withDeleted: req.auth?.type === 'admin' && req.query.withDeleted === 'true',
     isAdmin: req.auth?.type === 'admin',
     userId: req.auth?.userId ?? null,
     username: (req.user?.username as string) ?? null,
@@ -95,7 +96,8 @@ export function registerContentRoutes(app: Express): void {
       }
       if (req.method === 'DELETE') {
         checkPerm(req, 'delete', ct);
-        const force = req.query.force === 'true';
+        // 彻底删除（跳过回收站）仅限管理员
+        const force = req.auth?.type === 'admin' && req.query.force === 'true';
         await svc.deleteRecord(ct, req.params.id, ctx, force);
         res.json({ data: { id: req.params.id, deleted: true } });
         return;
