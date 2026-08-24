@@ -3,7 +3,7 @@ import { insertAndGetId } from '../../lib/db';
 import { generateToken, generateTokenHash } from '../../lib/password';
 import { parseJson, toJson } from '../../lib/json';
 import { badRequest, notFound } from '../../lib/errors';
-import type { Permission } from '../../lib/permissions';
+import { permissionsSchema, type Permission } from '../../lib/permissions';
 
 function serialize(t: Record<string, unknown>) {
   return {
@@ -42,7 +42,7 @@ export async function createToken(input: {
     token_hash: hash,
     type,
     role_id: type === 'full-access' ? input.roleId || null : null,
-    permissions: type === 'custom' ? toJson(input.permissions || []) : null,
+    permissions: type === 'custom' ? toJson(permissionsSchema.parse(input.permissions ?? [])) : null,
     expires_at: input.expiresAt ? new Date(input.expiresAt) : null,
     created_by: createdBy,
   });

@@ -3,6 +3,7 @@ import { asyncHandler } from '../../lib/asyncHandler';
 import { requireAuth } from '../../middleware/auth';
 import { requirePermission } from '../../middleware/permission';
 import * as svc from './service';
+import type { Actor } from './service';
 
 export const rolesRouter = Router();
 
@@ -28,7 +29,8 @@ rolesRouter.post(
   '/',
   requirePermission('create', 'roles'),
   asyncHandler(async (req, res) => {
-    res.status(201).json({ data: await svc.createRole(req.body) });
+    const actor: Actor = { userId: req.auth!.userId, roleCode: req.auth!.roleCode || '' };
+    res.status(201).json({ data: await svc.createRole(req.body, actor) });
   }),
 );
 
@@ -36,7 +38,8 @@ rolesRouter.put(
   '/:id',
   requirePermission('update', 'roles'),
   asyncHandler(async (req, res) => {
-    res.json({ data: await svc.updateRole(Number(req.params.id), req.body) });
+    const actor: Actor = { userId: req.auth!.userId, roleCode: req.auth!.roleCode || '' };
+    res.json({ data: await svc.updateRole(Number(req.params.id), req.body, actor) });
   }),
 );
 

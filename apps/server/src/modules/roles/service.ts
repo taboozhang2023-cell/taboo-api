@@ -2,8 +2,24 @@ import { db } from '../../db/knex';
 import { insertAndGetId } from '../../lib/db';
 import { registry } from '../../registry';
 import { parseJson, toJson } from '../../lib/json';
-import { badRequest, conflict, notFound } from '../../lib/errors';
-import { SYSTEM_SUBJECTS, type Permission } from '../../lib/permissions';
+import { badRequest, conflict, forbidden, notFound } from '../../lib/errors';
+import { SYSTEM_SUBJECTS, permissionsSchema, type Permission } from '../../lib/permissions';
+
+/** 操作者上下文：权限内容的写入仅限超级管理员 */
+export interface Actor {
+  userId?: number;
+  roleCode: string;
+}
+
+function assertActorSuper(actor: Actor) {
+  if (actor.roleCode !== 'super-admin') throw forbidden('仅超级管理员可设置角色权限');
+}
+
+/** 校验并规范化 permissions：不允许 null（全权限仅超级管理员角色），数组逐条 zod 校验 */
+export function normalizePermissions(input: Permission[] | null | undefined): Permission[] {
+  if (input === null) throw badRequest('permissions 不能为 null，全部权限仅限内置超级管理员角色');
+  return permissionsSchema.parse(input ?? []);
+}
 
 function serialize(r: Record<string, unknown>) {
   return {
@@ -22,9 +38,15 @@ export function listRoles() {
   return db()('roles').select('*').orderBy('id', 'asc').then((rows) => rows.map(serialize));
 }
 
-export async function createRole(input: { name: string; code: string; description?: string; permissions: Permission[] | null }) {
+export async function createRole(
+  input: { name: string; code: string; description?: string; permissions?: Permission[] | null },
+  actor: Actor,
+) {
   const k = db();
   if (!input.name || !input.code) throw badRequest('角色名称和编码必填');
+  // 有任何权限内容（或显式传 null）都必须是超级管理员操作；普通管理者只能建空角色
+  if (input.permissions !== undefined) assertActorSuper(actor);
+  const permissions = input.permissions === undefined ? [] : normalizePermissions(input.permissions);
   const dup = await k('roles').where({ code: input.code }).first();
   if (dup) throw conflict('该角色编码已存在');
   const id = await insertAndGetId('roles', {
@@ -32,7 +54,7 @@ export async function createRole(input: { name: string; code: string; descriptio
     code: input.code,
     description: input.description || null,
     is_default: false,
-    permissions: input.permissions === null ? null : toJson(input.permissions || []),
+    permissions: toJson(permissions),
   });
   return serialize(await k('roles').where({ id }).first());
 }
@@ -40,6 +62,7 @@ export async function createRole(input: { name: string; code: string; descriptio
 export async function updateRole(
   id: number,
   input: { name?: string; description?: string; permissions?: Permission[] | null },
+  actor: Actor,
 ) {
   const k = db();
   const role = await k('roles').where({ id }).first();
@@ -49,7 +72,12 @@ export async function updateRole(
   const patch: Record<string, unknown> = {};
   if (input.name !== undefined) patch.name = input.name;
   if (input.description !== undefined) patch.description = input.description;
-  if (input.permissions !== undefined) patch.permissions = toJson(input.permissions || []);
+  if (input.permissions !== undefined) {
+    // 权限内容仅限超级管理员写入：普通「角色编辑者」无法自我加权，
+    // 超级管理员自身角色又不可修改，提权路径即被完全封死。
+    assertActorSuper(actor);
+    patch.permissions = toJson(normalizePermissions(input.permissions));
+  }
   await k('roles').where({ id }).update(patch);
   return serialize(await k('roles').where({ id }).first());
 }

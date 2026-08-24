@@ -1,3 +1,5 @@
+import { z } from 'zod';
+
 export type PermissionAction = 'create' | 'read' | 'update' | 'delete';
 
 export interface Permission {
@@ -29,6 +31,14 @@ export function hasPermission(
     return false;
   });
 }
+
+/** 单条权限入参校验（roles / api-tokens 共用） */
+export const permissionSchema = z.object({
+  action: z.enum(['create', 'read', 'update', 'delete']),
+  subject: z.string().min(1).max(200),
+});
+
+export const permissionsSchema = z.array(permissionSchema).max(2000);
 
 /** 系统级 subject（不含空间） */
 export const SYSTEM_SUBJECTS = [
