@@ -65,7 +65,7 @@ mediaRouter.put(
   '/folders/:id',
   mediaPerm('update'),
   asyncHandler(async (req, res) => {
-    res.json({ data: await svc.renameFolder(Number(req.params.id), req.body?.name) });
+    res.json({ data: await svc.renameFolder(Number(req.params.id), req.body?.name, spaceOf(req)) });
   }),
 );
 
@@ -73,7 +73,7 @@ mediaRouter.delete(
   '/folders/:id',
   mediaPerm('delete'),
   asyncHandler(async (req, res) => {
-    await svc.deleteFolder(Number(req.params.id));
+    await svc.deleteFolder(Number(req.params.id), spaceOf(req));
     res.json({ data: { ok: true } });
   }),
 );
@@ -141,10 +141,10 @@ mediaRouter.get(
     const id = Number(req.params.id);
     if (Number.isNaN(id)) {
       const ids = String(req.params.id).split(',').map((s) => Number(s)).filter((n) => !Number.isNaN(n));
-      res.json({ data: await svc.getFilesByIds(ids) });
+      res.json({ data: await svc.getFilesByIds(ids, spaceOf(req)) });
       return;
     }
-    res.json({ data: await svc.getFile(id) });
+    res.json({ data: await svc.getFile(id, spaceOf(req)) });
   }),
 );
 
@@ -152,7 +152,7 @@ mediaRouter.put(
   '/:id',
   mediaPerm('update'),
   asyncHandler(async (req, res) => {
-    res.json({ data: await svc.updateFile(Number(req.params.id), req.body) });
+    res.json({ data: await svc.updateFile(Number(req.params.id), req.body, spaceOf(req)) });
   }),
 );
 
@@ -160,7 +160,7 @@ mediaRouter.delete(
   '/:id',
   mediaPerm('delete'),
   asyncHandler(async (req, res) => {
-    await svc.deleteFile(Number(req.params.id));
+    await svc.deleteFile(Number(req.params.id), spaceOf(req));
     res.json({ data: { ok: true } });
   }),
 );

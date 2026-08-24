@@ -81,24 +81,26 @@ export async function createFolder(name: string, parentId: number | null, spaceP
   return serializeFolder(await k('media_folders').where({ id }).first());
 }
 
-export async function renameFolder(id: number, name: string) {
+export async function renameFolder(id: number, name: string, spacePrefix: string) {
   if (!name) throw badRequest('文件夹名称必填');
+  const space = requireSpace(spacePrefix);
   const k = db();
-  const folder = await k('media_folders').where({ id }).first();
+  const folder = await k('media_folders').where({ id, space_id: space.id }).first();
   if (!folder) throw notFound('文件夹不存在');
-  await k('media_folders').where({ id }).update({ name });
+  await k('media_folders').where({ id, space_id: space.id }).update({ name });
   return serializeFolder(await k('media_folders').where({ id }).first());
 }
 
-export async function deleteFolder(id: number) {
+export async function deleteFolder(id: number, spacePrefix: string) {
+  const space = requireSpace(spacePrefix);
   const k = db();
-  const folder = await k('media_folders').where({ id }).first();
+  const folder = await k('media_folders').where({ id, space_id: space.id }).first();
   if (!folder) throw notFound('文件夹不存在');
-  const child = await k('media_folders').where({ parent_id: id }).first();
+  const child = await k('media_folders').where({ parent_id: id, space_id: space.id }).first();
   if (child) throw badRequest('请先清空该文件夹下的子文件夹');
-  const file = await k('media_files').where({ folder_id: id }).first();
+  const file = await k('media_files').where({ folder_id: id, space_id: space.id }).first();
   if (file) throw badRequest('请先移走或删除该文件夹下的文件');
-  await k('media_folders').where({ id }).del();
+  await k('media_folders').where({ id, space_id: space.id }).del();
 }
 
 export async function listFiles(query: { spacePrefix: string; folderId?: number | null; search?: string; category?: string }) {
@@ -121,15 +123,19 @@ export async function listFiles(query: { spacePrefix: string; folderId?: number 
   return files;
 }
 
-export async function getFile(id: number) {
-  const f = await db()('media_files').where({ id }).first();
+export async function getFile(id: number, spacePrefix?: string) {
+  let q = db()('media_files').where({ id });
+  if (spacePrefix) q = q.where({ space_id: requireSpace(spacePrefix).id });
+  const f = await q.first();
   if (!f) throw notFound('文件不存在');
   return serializeFile(f);
 }
 
-export async function getFilesByIds(ids: number[]) {
+export async function getFilesByIds(ids: number[], spacePrefix?: string) {
   if (!ids.length) return [];
-  const rows = await db()('media_files').whereIn('id', ids);
+  let q = db()('media_files').whereIn('id', ids);
+  if (spacePrefix) q = q.where({ space_id: requireSpace(spacePrefix).id });
+  const rows = await q;
   return rows.map(serializeFile);
 }
 
@@ -209,23 +215,31 @@ export async function saveUpload(file: UploadedFile, folderId: number | null, sp
     caption: null,
     created_by: userId,
   });
-  return getFile(id);
+  return getFile(id, spacePrefix);
 }
 
 export async function updateFile(
   id: number,
   input: { name?: string; alt?: string; caption?: string; folderId?: number | null },
+  spacePrefix: string,
 ) {
+  const space = requireSpace(spacePrefix);
   const k = db();
-  const f = await k('media_files').where({ id }).first();
+  const f = await k('media_files').where({ id, space_id: space.id }).first();
   if (!f) throw notFound('文件不存在');
   const patch: Record<string, unknown> = {};
   if (input.name !== undefined) patch.name = input.name;
   if (input.alt !== undefined) patch.alt = input.alt;
   if (input.caption !== undefined) patch.caption = input.caption;
-  if (input.folderId !== undefined) patch.folder_id = input.folderId;
-  await k('media_files').where({ id }).update(patch);
-  return getFile(id);
+  if (input.folderId !== undefined) {
+    // 目标文件夹必须属于同一空间
+    if (input.folderId !== null && !(await k('media_folders').where({ id: Number(input.folderId), space_id: space.id }).first())) {
+      throw notFound('目标文件夹不存在或不属于该空间');
+    }
+    patch.folder_id = input.folderId === null ? null : Number(input.folderId);
+  }
+  await k('media_files').where({ id, space_id: space.id }).update(patch);
+  return getFile(id, spacePrefix);
 }
 
 /** 批量移动到文件夹（同空间内） */
@@ -240,9 +254,10 @@ export async function batchMove(ids: number[], folderId: number | null, spacePre
   return { moved: count };
 }
 
-export async function deleteFile(id: number) {
+export async function deleteFile(id: number, spacePrefix: string) {
+  const space = requireSpace(spacePrefix);
   const k = db();
-  const f = await k('media_files').where({ id }).first();
+  const f = await k('media_files').where({ id, space_id: space.id }).first();
   if (!f) throw notFound('文件不存在');
   try {
     if (f.storage_path && fs.existsSync(f.storage_path)) fs.unlinkSync(f.storage_path);
